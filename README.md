@@ -3,7 +3,9 @@
 A 100% offline Android application for pharmaceutical tablet quality control based on **USP \<2091\>** (Weight Variation) and **USP \<1216\>** (Friability).
 
 ## Download APK
-Go to the **Releases** page and download `TabletQC-USP-offline.apk` to install directly on Android 7.0+ devices (`minSdk 24`, `targetSdk 35`).
+**[Download TabletQC-USP-offline.apk (47.2 MB)](https://github.com/harsh2032002matvahe-alt/tabletqc-usp-offline/raw/releases/TabletQC-USP-offline.apk)**
+
+Tap the link above on your Android phone (Android 7.0+ / `minSdk 24`, `targetSdk 35`) and open the downloaded APK to install. (You may need to allow "Install unknown apps" for your browser.)
 
 ## Features
 - **100% Offline** — Zero `INTERNET` or `ACCESS_NETWORK_STATE` permissions; bundled ML Kit Text Recognition (`com.google.mlkit:text-recognition:16.0.1`) runs entirely on-device.
