@@ -426,16 +426,18 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginEnd="6dp"
-                        android:hint="MFG Date"
+                        android:hint="MFG Date (MM/YYYY)"
                         app:endIconMode="custom"
                         app:endIconDrawable="@drawable/ic_calendar"
-                        app:endIconContentDescription="Pick MFG date">
+                        app:endIconContentDescription="Pick MFG month and year">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/etMfgDate"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="date|text"
+                            android:inputType="text"
+                            android:hint="12/2026"
+                            android:fontFeatureSettings="tnum"
                             android:maxLines="1" />
                     </com.google.android.material.textfield.TextInputLayout>
 
@@ -446,16 +448,18 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginStart="6dp"
-                        android:hint="EXP Date"
+                        android:hint="EXP Date (MM/YYYY)"
                         app:endIconMode="custom"
                         app:endIconDrawable="@drawable/ic_calendar"
-                        app:endIconContentDescription="Pick EXP date">
+                        app:endIconContentDescription="Pick EXP month and year">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/etExpDate"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="date|text"
+                            android:inputType="text"
+                            android:hint="11/2028"
+                            android:fontFeatureSettings="tnum"
                             android:maxLines="1" />
                     </com.google.android.material.textfield.TextInputLayout>
                 </LinearLayout>

@@ -17,8 +17,8 @@ class BatchDocOcrParserTest {
         assertEquals("Paracetamol Tablets IP 500 mg", h.productName)
         assertEquals("PCM-26014", h.batchNo)
         assertEquals("1,00,000 Tablets", h.batchSize)
-        assertEquals("DEC 2026", h.mfgDate)
-        assertEquals("NOV 2028", h.expDate)
+        assertEquals("12/2026", h.mfgDate)
+        assertEquals("11/2028", h.expDate)
         assertEquals(5, BatchDocOcrParser.countBatchFields(h))
     }
 
@@ -41,8 +41,8 @@ class BatchDocOcrParserTest {
         assertEquals("Metformin HCl Tablets IP 500 mg", h.productName)
         assertEquals("MTF26A09", h.batchNo)
         assertEquals("2,50,000 Tabs", h.batchSize)
-        assertEquals("15/12/2026", h.mfgDate)
-        assertEquals("14/12/2028", h.expDate)
+        assertEquals("12/2026", h.mfgDate)
+        assertEquals("12/2028", h.expDate)
     }
 
     @Test
@@ -58,8 +58,8 @@ class BatchDocOcrParserTest {
         assertEquals("Azithromycin Tablets IP 500 mg", h.productName)
         assertEquals("AZT-2608", h.batchNo)
         assertEquals("50,000 Nos", h.batchSize)
-        assertEquals("12/26", h.mfgDate)
-        assertEquals("11/28", h.expDate)
+        assertEquals("12/2026", h.mfgDate)
+        assertEquals("11/2028", h.expDate)
     }
 
     @Test
@@ -73,7 +73,17 @@ class BatchDocOcrParserTest {
         assertEquals("Cefixime Tablets 200 mg", h.productName)
         assertEquals("B2604", h.batchNo)
         assertEquals("100,000 Tabs", h.batchSize)
-        assertEquals("2026-12-01", h.mfgDate)
-        assertEquals("2028-11-30", h.expDate)
+        assertEquals("12/2026", h.mfgDate)
+        assertEquals("11/2028", h.expDate)
+    }
+
+    @Test
+    fun normalizesAllPharmaDateFormatsToMonthYear() {
+        assertEquals("12/2026", BatchDocOcrParser.normalizeDate("15/12/2026"))
+        assertEquals("12/2026", BatchDocOcrParser.normalizeDate("2026-12-01"))
+        assertEquals("12/2026", BatchDocOcrParser.normalizeDate("DEC 2026"))
+        assertEquals("12/2026", BatchDocOcrParser.normalizeDate("12/26"))
+        assertEquals("11/2028", BatchDocOcrParser.normalizeDate("14-Nov-28"))
+        assertEquals("03/2027", BatchDocOcrParser.normalizeDate("03/2027"))
     }
 }

@@ -133,25 +133,80 @@ class NewTestFragment : Fragment() {
 
     private fun setupDatePickers() {
         binding.tilMfgDate.setEndIconOnClickListener {
-            showDatePicker { formatted -> binding.etMfgDate.setText(formatted) }
+            showMonthYearPicker("Select MFG Date", binding.etMfgDate.text?.toString().orEmpty()) { formatted ->
+                binding.etMfgDate.setText(formatted)
+            }
         }
         binding.tilExpDate.setEndIconOnClickListener {
-            showDatePicker { formatted -> binding.etExpDate.setText(formatted) }
+            showMonthYearPicker("Select EXP Date", binding.etExpDate.text?.toString().orEmpty()) { formatted ->
+                binding.etExpDate.setText(formatted)
+            }
         }
     }
 
-    private fun showDatePicker(onPicked: (String) -> Unit) {
+    private fun showMonthYearPicker(title: String, currentValue: String, onPicked: (String) -> Unit) {
         val cal = Calendar.getInstance()
-        DatePickerDialog(
-            requireContext(),
-            { _, year, month, day ->
-                val text = String.format(Locale.US, "%02d/%02d/%04d", day, month + 1, year)
-                onPicked(text)
-            },
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH),
-            cal.get(Calendar.DAY_OF_MONTH)
-        ).show()
+        var initialMonth = cal.get(Calendar.MONTH) + 1 // 1..12
+        var initialYear = cal.get(Calendar.YEAR)
+
+        val normalized = BatchDocOcrParser.normalizeDate(currentValue)
+        Regex("""^(\d{2})/(\d{4})$""").find(normalized)?.let { m ->
+            val parsedM = m.groupValues[1].toIntOrNull()
+            val parsedY = m.groupValues[2].toIntOrNull()
+            if (parsedM != null && parsedM in 1..12) initialMonth = parsedM
+            if (parsedY != null && parsedY in 2010..2050) initialYear = parsedY
+        }
+
+        val months = arrayOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+        val density = resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+
+        val row = android.widget.LinearLayout(requireContext()).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(pad, pad, pad, pad / 2)
+        }
+
+        val monthPicker = android.widget.NumberPicker(requireContext()).apply {
+            minValue = 1
+            maxValue = 12
+            displayedValues = months
+            value = initialMonth
+            wrapSelectorWheel = true
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                0,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            ).apply {
+                marginEnd = (12 * density).toInt()
+            }
+        }
+
+        val yearPicker = android.widget.NumberPicker(requireContext()).apply {
+            minValue = 2010
+            maxValue = 2050
+            value = initialYear.coerceIn(2010, 2050)
+            wrapSelectorWheel = false
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                0,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            ).apply {
+                marginStart = (12 * density).toInt()
+            }
+        }
+
+        row.addView(monthPicker)
+        row.addView(yearPicker)
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(title)
+            .setView(row)
+            .setPositiveButton("Set") { _, _ ->
+                onPicked(String.format(Locale.US, "%02d/%04d", monthPicker.value, yearPicker.value))
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun setupListeners() {
@@ -843,8 +898,8 @@ class NewTestFragment : Fragment() {
             productName = product,
             batchNo = batchNo,
             batchSize = binding.etBatchSize.text?.toString()?.trim().orEmpty(),
-            mfgDate = binding.etMfgDate.text?.toString()?.trim().orEmpty(),
-            expDate = binding.etExpDate.text?.toString()?.trim().orEmpty(),
+            mfgDate = BatchDocOcrParser.normalizeDate(binding.etMfgDate.text?.toString().orEmpty()),
+            expDate = BatchDocOcrParser.normalizeDate(binding.etExpDate.text?.toString().orEmpty()),
             disintegrationTime = binding.etDt.text?.toString()?.trim().orEmpty(),
             dtUnit = binding.actDtUnit.text?.toString()?.ifBlank { "min" } ?: "min",
             hardness = binding.etHardness.text?.toString()?.trim().orEmpty(),

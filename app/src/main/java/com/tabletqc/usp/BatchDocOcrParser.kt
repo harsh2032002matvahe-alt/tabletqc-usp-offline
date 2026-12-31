@@ -375,9 +375,62 @@ object BatchDocOcrParser {
         return s.any { it.isDigit() }
     }
 
-    private fun normalizeDate(raw: String): String {
-        return raw.trim()
+    private val MONTH_MAP = mapOf(
+        "jan" to 1, "january" to 1,
+        "feb" to 2, "february" to 2,
+        "mar" to 3, "march" to 3,
+        "apr" to 4, "april" to 4,
+        "may" to 5,
+        "jun" to 6, "june" to 6,
+        "jul" to 7, "july" to 7,
+        "aug" to 8, "august" to 8,
+        "sep" to 9, "sept" to 9, "september" to 9,
+        "oct" to 10, "october" to 10,
+        "nov" to 11, "november" to 11,
+        "dec" to 12, "december" to 12
+    )
+
+    /**
+     * Converts recognized pharma dates to canonical MM/YYYY (month and year only).
+     * Examples: "15/12/2026" -> "12/2026", "DEC 2026" -> "12/2026", "12/26" -> "12/2026",
+     * "2026-12-01" -> "12/2026", "14-Nov-28" -> "11/2028".
+     */
+    fun normalizeDate(raw: String): String {
+        val cleaned = raw.trim()
             .replace(Regex("""\s{2,}"""), " ")
             .trimEnd('.', ',', ';', ':')
+        if (cleaned.isBlank()) return ""
+
+        fun formatMy(month: Int, yearRaw: Int): String? {
+            if (month !in 1..12) return null
+            val year = if (yearRaw < 100) 2000 + yearRaw else yearRaw
+            if (year !in 1990..2099) return null
+            return String.format(java.util.Locale.US, "%02d/%04d", month, year)
+        }
+
+        // 1. YYYY-MM-DD (or YYYY/MM/DD)
+        Regex("""^(\d{4})[/\-.](\d{1,2})[/\-.]\d{1,2}$""").find(cleaned)?.let { m ->
+            formatMy(m.groupValues[2].toInt(), m.groupValues[1].toInt())?.let { return it }
+        }
+        // 2. DD/MM/YYYY or DD-MM-YY
+        Regex("""^\d{1,2}[/\-.](\d{1,2})[/\-.](\d{2,4})$""").find(cleaned)?.let { m ->
+            formatMy(m.groupValues[1].toInt(), m.groupValues[2].toInt())?.let { return it }
+        }
+        // 3. DD MMM YYYY or DD-MMM-YY
+        Regex("""(?i)^\d{1,2}[\s/\-.]+([A-Za-z]+)[\s/\-.]+(\d{2,4})$""").find(cleaned)?.let { m ->
+            val mon = MONTH_MAP[m.groupValues[1].lowercase()]
+            if (mon != null) formatMy(mon, m.groupValues[2].toInt())?.let { return it }
+        }
+        // 4. MMM YYYY or MMM-YY or MMM/2026
+        Regex("""(?i)^([A-Za-z]+)[\s/\-.,]+(\d{2,4})$""").find(cleaned)?.let { m ->
+            val mon = MONTH_MAP[m.groupValues[1].lowercase()]
+            if (mon != null) formatMy(mon, m.groupValues[2].toInt())?.let { return it }
+        }
+        // 5. MM/YYYY or MM/YY
+        Regex("""^(\d{1,2})[/\-.](\d{2,4})$""").find(cleaned)?.let { m ->
+            formatMy(m.groupValues[1].toInt(), m.groupValues[2].toInt())?.let { return it }
+        }
+
+        return cleaned
     }
 }

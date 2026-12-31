@@ -3,13 +3,13 @@
 A 100% offline Android application for pharmaceutical tablet quality control based on **USP \<2091\> / IP 2026 (Ch. 2.5.3)** (Weight Variation) and **USP \<1216\> / IP 2026** (Friability).
 
 ## Download APK
-**[Download TabletQC-USP-offline.apk (v1.2.0, 47.2 MB)](https://github.com/harsh2032002matvahe-alt/tabletqc-usp-offline/raw/releases/TabletQC-USP-offline.apk)**
+**[Download TabletQC-USP-offline.apk (v1.3.0, 47.3 MB)](https://github.com/harsh2032002matvahe-alt/tabletqc-usp-offline/raw/releases/TabletQC-USP-offline.apk)**
 
 Tap the link above on your Android phone (Android 7.0+ / `minSdk 24`, `targetSdk 35`) and open the downloaded APK to install. (You may need to allow "Install unknown apps" for your browser.)
 
 ## Features
 - **100% Offline** — Zero `INTERNET` or `ACCESS_NETWORK_STATE` permissions; bundled ML Kit Text Recognition (`com.google.mlkit:text-recognition:16.0.1`) runs entirely on-device.
-- **Indent / BMR / Label Photo Scanner (Offline)** — Auto-extract **Product Name, Batch No., Batch Size, MFG Date, and EXP Date** from a gallery photo or camera scan of an Indent, BMR header, or Product/Carton/Drum Label (supports Indian comma grouping like `1,00,000 tabs`, stacked BMR table cells, `DEC 2026` / `15-12-2026` / `12/26` dates, and selective checkbox review before applying).
+- **Indent / BMR / Label Photo Scanner (Offline)** — Auto-extract **Product Name, Batch No., Batch Size, MFG Date, and EXP Date** from a gallery photo or camera scan of an Indent, BMR header, or Product/Carton/Drum Label (supports Indian comma grouping like `1,00,000 Tablets`, stacked BMR table cells, automatic **Month/Year (`MM/YYYY`)** date picker & normalization, and selective checkbox review before applying).
 - **Weight Variation from Photo (USP/IP 2026)** — Select a photo or take a photo of a tablet weight log sheet/table:
   - Spatial multi-column row reconstruction & OCR cleanup (normalizes common misreads like `5O0.5` → `500.5`, `50l.7` → `501.7`, decimal commas `502,1` → `502.1`)
   - Filters out serial numbers (`1–30`), dates, times, percentages, and summary/header rows
