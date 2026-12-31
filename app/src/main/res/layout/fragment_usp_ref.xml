@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_canvas">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <!-- USP Weight Variation Table -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/QcCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="USP &lt;2091&gt; Weight Variation Limits"
+                    style="@style/QcSectionTitle"
+                    android:layout_marginBottom="8dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_metric_box"
+                    android:padding="10dp">
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingBottom="6dp">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.4" android:text="Average Tablet Weight" style="@style/QcLabel" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="% Difference" style="@style/QcLabel" />
+                    </LinearLayout>
+
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/outline_subtle" />
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="8dp" android:paddingBottom="6dp">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.4" android:text="130 mg or less" android:textSize="13sp" android:textColor="@color/text_primary" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="±10%" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/brand_primary" android:fontFeatureSettings="tnum" />
+                    </LinearLayout>
+
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/outline_subtle" />
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="8dp" android:paddingBottom="6dp">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.4" android:text="More than 130 through 324 mg" android:textSize="13sp" android:textColor="@color/text_primary" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="±7.5%" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/brand_primary" android:fontFeatureSettings="tnum" />
+                    </LinearLayout>
+
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/outline_subtle" />
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="8dp">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.4" android:text="More than 324 mg" android:textSize="13sp" android:textColor="@color/text_primary" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="±5%" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/brand_primary" android:fontFeatureSettings="tnum" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textSize="12sp"
+                    android:lineSpacingMultiplier="1.25"
+                    android:textColor="@color/text_secondary"
+                    android:text="Acceptance (n = 20 uncoated / film-coated tablets): Not more than 2 individual weights deviate from average weight by more than the listed percentage, and NONE deviates by more than twice that percentage." />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- USP Friability -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/QcCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="USP &lt;1216&gt; Tablet Friability"
+                    style="@style/QcSectionTitle"
+                    android:layout_marginBottom="6dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="13sp"
+                    android:lineSpacingMultiplier="1.35"
+                    android:textColor="@color/text_secondary"
+                    android:text="• Unit weight ≤ 650 mg: sample of whole tablets corresponding as near as possible to 6.5 g.\n• Unit weight &gt; 650 mg: sample of 10 whole tablets.\n• Test: 100 revolutions at 25 ± 1 rpm (4 minutes).\n• Pass criteria: Mean weight loss NMT 1.0%, and no cracked, cleaved, or broken tablets." />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Formulas -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/QcCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Formulas &amp; Conversions"
+                    style="@style/QcSectionTitle"
+                    android:layout_marginBottom="6dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="13sp"
+                    android:lineSpacingMultiplier="1.4"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/text_primary"
+                    android:background="@drawable/bg_metric_box"
+                    android:padding="10dp"
+                    android:text="Avg Weight   = Σ(Wᵢ) / n\nDeviation %  = ((Wᵢ - Avg) / Avg) × 100\n%RSD         = (SD / Avg) × 100\nFriability % = ((W1 - W2) / W1) × 100" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textSize="12sp"
+                    android:lineSpacingMultiplier="1.3"
+                    android:textColor="@color/text_secondary"
+                    android:text="Hardness Conversions (approx.):\n1 kp = 1 kgf = 9.807 N = 1.40 SC (Strong-Cobb)" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Photo OCR Tips -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/QcCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Tips for Sharp Weight Sheet Photos"
+                    style="@style/QcSectionTitle"
+                    android:layout_marginBottom="6dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="13sp"
+                    android:lineSpacingMultiplier="1.35"
+                    android:textColor="@color/text_secondary"
+                    android:text="• Hold the phone flat and parallel above the sheet (avoid steep tilt).\n• Use bright, even lighting without harsh shadows or glare.\n• Crop close to the weight table so numbers fill the frame.\n• Serial numbers (1–20), dates, and headers are filtered automatically—always double-check the extracted rows against your sheet before saving." />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Offline Privacy Note -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/QcCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="100% Offline &amp; Private"
+                    style="@style/QcSectionTitle"
+                    android:layout_marginBottom="4dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:lineSpacingMultiplier="1.3"
+                    android:textColor="@color/text_secondary"
+                    android:text="This app requests zero internet permissions. Photo OCR uses a bundled on-device ML Kit model, and all batch records and sheet photos stay strictly in local device storage until you choose to export or share them." />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

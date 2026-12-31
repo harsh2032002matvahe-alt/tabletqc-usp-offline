@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingTop="5dp"
+    android:paddingBottom="5dp"
+    android:paddingStart="6dp"
+    android:paddingEnd="6dp">
+
+    <TextView
+        android:id="@+id/tvDevIdx"
+        android:layout_width="40dp"
+        android:layout_height="wrap_content"
+        android:text="#01"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:textColor="@color/text_muted"
+        android:fontFeatureSettings="tnum" />
+
+    <TextView
+        android:id="@+id/tvDevWeight"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:text="500.00 mg"
+        android:textSize="13sp"
+        android:textColor="@color/text_primary"
+        android:fontFeatureSettings="tnum" />
+
+    <TextView
+        android:id="@+id/tvDevPercent"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_status_pill"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:text="+0.00%"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:fontFeatureSettings="tnum" />
+</LinearLayout>
