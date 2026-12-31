@@ -205,7 +205,157 @@
                     android:layout_height="wrap_content"
                     android:text="1. Batch Details"
                     style="@style/QcSectionTitle"
-                    android:layout_marginBottom="10dp" />
+                    android:layout_marginBottom="4dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Auto-fill from an Indent, BMR header, or Product Label photo (offline OCR)."
+                    android:textSize="12sp"
+                    android:textColor="@color/text_secondary"
+                    android:layout_marginBottom="8dp" />
+
+                <!-- Indent / BMR / Label scan buttons -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="8dp">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPickDocPhoto"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="6dp"
+                        android:text="Label / BMR Photo"
+                        android:textAllCaps="false"
+                        android:textSize="12sp"
+                        app:cornerRadius="10dp"
+                        app:icon="@drawable/ic_gallery"
+                        app:iconTint="@color/brand_primary"
+                        app:strokeColor="@color/brand_primary"
+                        android:textColor="@color/brand_primary" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTakeDocPhoto"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="Scan Label / BMR"
+                        android:textAllCaps="false"
+                        android:textSize="12sp"
+                        app:cornerRadius="10dp"
+                        app:icon="@drawable/ic_camera"
+                        app:iconTint="@color/brand_primary_dark" />
+                </LinearLayout>
+
+                <!-- Indent / BMR OCR loading -->
+                <LinearLayout
+                    android:id="@+id/layoutDocOcrLoading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_metric_box"
+                    android:padding="10dp"
+                    android:layout_marginBottom="10dp"
+                    android:visibility="gone">
+
+                    <com.google.android.material.progressindicator.CircularProgressIndicator
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:indeterminate="true"
+                        app:indicatorSize="18dp"
+                        app:trackThickness="2.5dp"
+                        app:indicatorColor="@color/brand_primary" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:text="Reading Indent / BMR / Label offline…"
+                        android:textSize="12sp"
+                        android:textColor="@color/text_primary" />
+                </LinearLayout>
+
+                <!-- Indent / BMR Preview -->
+                <LinearLayout
+                    android:id="@+id/layoutDocPhotoPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_metric_box"
+                    android:padding="8dp"
+                    android:layout_marginBottom="10dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/ivDocPreview"
+                        android:layout_width="52dp"
+                        android:layout_height="52dp"
+                        android:scaleType="centerCrop"
+                        android:contentDescription="Scanned Indent, BMR, or Label photo" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:layout_marginStart="10dp">
+
+                        <TextView
+                            android:id="@+id/tvDocOcrSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Scanned document"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/text_primary" />
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginTop="2dp">
+
+                            <TextView
+                                android:id="@+id/btnDocReviewApply"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Review &amp; Apply"
+                                android:textSize="12sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/status_pass_fg"
+                                android:paddingTop="3dp"
+                                android:paddingBottom="3dp"
+                                android:paddingEnd="12dp" />
+
+                            <TextView
+                                android:id="@+id/btnDocViewRawOcr"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Raw OCR"
+                                android:textSize="12sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/brand_primary"
+                                android:paddingTop="3dp"
+                                android:paddingBottom="3dp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <ImageButton
+                        android:id="@+id/btnRemoveDocPhoto"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:src="@drawable/ic_close"
+                        android:contentDescription="Remove label or BMR photo" />
+                </LinearLayout>
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/tilProductName"

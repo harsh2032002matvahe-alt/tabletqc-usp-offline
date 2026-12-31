@@ -45,6 +45,11 @@ class NewTestFragment : Fragment() {
     private var lastRawOcrText: String = ""
     private var lastMetadataHints: ParsedMetadataHints? = null
 
+    private var docPhotoBitmap: Bitmap? = null
+    private var docCameraOutputUri: Uri? = null
+    private var lastDocRawOcrText: String = ""
+    private var lastDocHints: ParsedMetadataHints? = null
+
     private var editingRecordId: Long = 0L
     private var editingCreatedAt: Long = 0L
 
@@ -62,6 +67,23 @@ class NewTestFragment : Fragment() {
         val uri = cameraOutputUri
         if (success && uri != null) {
             processSelectedSheetPhoto(uri)
+        }
+    }
+
+    private val pickDocImageLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            processDocPhoto(uri)
+        }
+    }
+
+    private val takeDocPhotoLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = docCameraOutputUri
+        if (success && uri != null) {
+            processDocPhoto(uri)
         }
     }
 
@@ -133,6 +155,48 @@ class NewTestFragment : Fragment() {
     }
 
     private fun setupListeners() {
+        binding.btnPickDocPhoto.setOnClickListener {
+            pickDocImageLauncher.launch("image/*")
+        }
+
+        binding.btnTakeDocPhoto.setOnClickListener {
+            val photoFile = ImageUtils.createCameraPhotoFile(requireContext())
+            val uri = FileProvider.getUriForFile(
+                requireContext(),
+                "${requireContext().packageName}.fileprovider",
+                photoFile
+            )
+            docCameraOutputUri = uri
+            runCatching { takeDocPhotoLauncher.launch(uri) }
+                .onFailure {
+                    Toast.makeText(
+                        requireContext(),
+                        "Camera unavailable on this device. Please use Label / BMR Photo.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+        }
+
+        binding.ivDocPreview.setOnClickListener {
+            docPhotoBitmap?.let { UiHelpers.showPhotoDialog(requireContext(), it) }
+        }
+
+        binding.btnRemoveDocPhoto.setOnClickListener {
+            docPhotoBitmap = null
+            lastDocRawOcrText = ""
+            lastDocHints = null
+            binding.layoutDocPhotoPreview.visibility = View.GONE
+            binding.layoutDocOcrLoading.visibility = View.GONE
+        }
+
+        binding.btnDocReviewApply.setOnClickListener {
+            lastDocHints?.let { showMetadataHintsDialog(it, "Detected Indent / BMR / Label Info") }
+        }
+
+        binding.btnDocViewRawOcr.setOnClickListener {
+            showRawOcrDialog(lastDocRawOcrText, "Indent / BMR / Label OCR Text")
+        }
+
         binding.btnPickPhoto.setOnClickListener {
             pickImageLauncher.launch("image/*")
         }
@@ -170,7 +234,7 @@ class NewTestFragment : Fragment() {
         }
 
         binding.btnViewRawOcr.setOnClickListener {
-            showRawOcrDialog()
+            showRawOcrDialog(lastRawOcrText, "Weight Sheet OCR Text")
         }
 
         binding.btnApplyHints.setOnClickListener {
@@ -372,42 +436,124 @@ class NewTestFragment : Fragment() {
             !h.thickness.isNullOrBlank()
     }
 
+    private fun processDocPhoto(uri: Uri) {
+        binding.layoutDocOcrLoading.visibility = View.VISIBLE
+        binding.layoutDocPhotoPreview.visibility = View.GONE
+        binding.btnDocReviewApply.visibility = View.GONE
+
+        val previewBmp = runCatching {
+            ImageUtils.decodeOrientedBitmap(requireContext(), uri, maxDimension = 1280)
+        }.getOrNull()
+        docPhotoBitmap = previewBmp
+        if (previewBmp != null) {
+            binding.ivDocPreview.setImageBitmap(previewBmp)
+        }
+
+        BatchDocOcrParser.recognizeFromUri(
+            context = requireContext(),
+            uri = uri,
+            onSuccess = { result ->
+                if (_binding == null) return@recognizeFromUri
+                binding.layoutDocOcrLoading.visibility = View.GONE
+                binding.layoutDocPhotoPreview.visibility = View.VISIBLE
+
+                lastDocRawOcrText = result.rawText
+                lastDocHints = result.hints
+
+                if (hasAnyMetadataHint(result.hints)) {
+                    val count = result.detectedCount
+                    binding.tvDocOcrSummary.text = if (count > 0) {
+                        "Detected $count batch field(s)"
+                    } else {
+                        "Detected test parameters"
+                    }
+                    binding.btnDocReviewApply.visibility = View.VISIBLE
+                    showMetadataHintsDialog(result.hints, "Detected Indent / BMR / Label Info")
+                } else {
+                    binding.tvDocOcrSummary.text = "No batch fields matched — tap Raw OCR"
+                    binding.btnDocReviewApply.visibility = View.GONE
+                    Toast.makeText(
+                        requireContext(),
+                        "Could not auto-match fields. Tap 'Raw OCR' to inspect detected text.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+            onError = { err ->
+                if (_binding == null) return@recognizeFromUri
+                binding.layoutDocOcrLoading.visibility = View.GONE
+                Toast.makeText(
+                    requireContext(),
+                    "Label/BMR OCR error: ${err.message ?: "Unable to read image."}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        )
+    }
+
     private fun applyMetadataHints() {
         val h = lastMetadataHints ?: return
-        val lines = mutableListOf<String>()
-        h.productName?.let { lines.add("Product Name: $it") }
-        h.batchNo?.let { lines.add("Batch No.: $it") }
-        h.batchSize?.let { lines.add("Batch Size: $it") }
-        h.mfgDate?.let { lines.add("MFG Date: $it") }
-        h.expDate?.let { lines.add("EXP Date: $it") }
-        h.friabilityW1?.let { lines.add("Friability W1: ${formatRawNumber(it)}") }
-        h.friabilityW2?.let { lines.add("Friability W2: ${formatRawNumber(it)}") }
-        h.dt?.let { lines.add("DT: $it") }
-        h.hardness?.let { lines.add("Hardness: $it") }
-        h.thickness?.let { lines.add("Thickness: $it") }
+        showMetadataHintsDialog(h, "Apply detected sheet info?")
+    }
+
+    private fun showMetadataHintsDialog(h: ParsedMetadataHints, title: String) {
+        val entries = mutableListOf<Triple<String, String, () -> Unit>>()
+        h.productName?.let { v -> entries.add(Triple("Product Name", v) { binding.etProductName.setText(v) }) }
+        h.batchNo?.let { v -> entries.add(Triple("Batch No.", v) { binding.etBatchNo.setText(v) }) }
+        h.batchSize?.let { v -> entries.add(Triple("Batch Size", v) { binding.etBatchSize.setText(v) }) }
+        h.mfgDate?.let { v -> entries.add(Triple("MFG Date", v) { binding.etMfgDate.setText(v) }) }
+        h.expDate?.let { v -> entries.add(Triple("EXP Date", v) { binding.etExpDate.setText(v) }) }
+        h.friabilityW1?.let { v ->
+            val fmt = formatRawNumber(v)
+            entries.add(Triple("Friability W1", fmt) { binding.etFriInitial.setText(fmt) })
+        }
+        h.friabilityW2?.let { v ->
+            val fmt = formatRawNumber(v)
+            entries.add(Triple("Friability W2", fmt) { binding.etFriFinal.setText(fmt) })
+        }
+        h.dt?.let { v -> entries.add(Triple("DT", v) { binding.etDt.setText(v) }) }
+        h.hardness?.let { v -> entries.add(Triple("Hardness (H)", v) { binding.etHardness.setText(v) }) }
+        h.thickness?.let { v -> entries.add(Triple("Thickness (T)", v) { binding.etThickness.setText(v) }) }
+
+        if (entries.isEmpty()) return
+
+        val labels = entries.map { "${it.first}: ${it.second}" }.toTypedArray()
+        val checked = BooleanArray(entries.size) { true }
 
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Apply detected sheet info?")
-            .setMessage(lines.joinToString("\n"))
-            .setPositiveButton("Apply") { _, _ ->
-                h.productName?.let { binding.etProductName.setText(it) }
-                h.batchNo?.let { binding.etBatchNo.setText(it) }
-                h.batchSize?.let { binding.etBatchSize.setText(it) }
-                h.mfgDate?.let { binding.etMfgDate.setText(it) }
-                h.expDate?.let { binding.etExpDate.setText(it) }
-                h.friabilityW1?.let { binding.etFriInitial.setText(formatRawNumber(it)) }
-                h.friabilityW2?.let { binding.etFriFinal.setText(formatRawNumber(it)) }
-                h.dt?.let { binding.etDt.setText(it) }
-                h.hardness?.let { binding.etHardness.setText(it) }
-                h.thickness?.let { binding.etThickness.setText(it) }
-                recalculateAll()
+            .setTitle(title)
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton("Apply Selected") { _, _ ->
+                var applied = 0
+                entries.forEachIndexed { idx, (_, _, setter) ->
+                    if (checked[idx]) {
+                        setter()
+                        applied++
+                    }
+                }
+                if (applied > 0) {
+                    binding.tilProductName.error = null
+                    binding.tilBatchNo.error = null
+                    recalculateAll()
+                    Toast.makeText(
+                        requireContext(),
+                        "Applied $applied field(s). Please verify before saving.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            .setNeutralButton("Raw OCR") { _, _ ->
+                val text = if (h === lastDocHints) lastDocRawOcrText else lastRawOcrText
+                showRawOcrDialog(text, "Raw OCR Text (On-Device)")
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private fun showRawOcrDialog() {
-        val text = lastRawOcrText.ifBlank { "(No text detected)" }
+    private fun showRawOcrDialog(rawText: String, title: String) {
+        val text = rawText.ifBlank { "(No text detected)" }
         val tv = TextView(requireContext()).apply {
             this.text = text
             textSize = 12f
@@ -417,7 +563,7 @@ class NewTestFragment : Fragment() {
         }
         val scroll = ScrollView(requireContext()).apply { addView(tv) }
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Raw OCR Text (On-Device)")
+            .setTitle(title)
             .setView(scroll)
             .setPositiveButton("Close", null)
             .show()
@@ -832,6 +978,13 @@ class NewTestFragment : Fragment() {
 
         weightStrings.clear()
         rebuildWeightRows()
+
+        docPhotoBitmap = null
+        lastDocRawOcrText = ""
+        lastDocHints = null
+        binding.layoutDocPhotoPreview.visibility = View.GONE
+        binding.layoutDocOcrLoading.visibility = View.GONE
+        binding.btnDocReviewApply.visibility = View.GONE
 
         currentPhotoUri = null
         existingPhotoPath = null
