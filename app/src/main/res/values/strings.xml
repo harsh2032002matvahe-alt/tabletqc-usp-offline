@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">TabletQC USP</string>
+    <string name="app_name">TabletQC USP/IP</string>
     <string name="nav_test">New Test</string>
     <string name="nav_records">Records</string>
-    <string name="nav_ref">USP Ref</string>
-    <string name="offline_badge">100% Offline • USP</string>
+    <string name="nav_ref">USP/IP Ref</string>
+    <string name="offline_badge">100% Offline • USP/IP (2026)</string>
 </resources>

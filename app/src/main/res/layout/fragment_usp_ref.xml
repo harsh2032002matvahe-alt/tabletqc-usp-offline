@@ -27,7 +27,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="USP &lt;2091&gt; Weight Variation Limits"
+                    android:text="USP/IP (2026) Weight Variation Limits"
                     style="@style/QcSectionTitle"
                     android:layout_marginBottom="8dp" />
 
@@ -72,7 +72,7 @@
                     android:textSize="12sp"
                     android:lineSpacingMultiplier="1.25"
                     android:textColor="@color/text_secondary"
-                    android:text="Acceptance (n = 20 uncoated / film-coated tablets): Not more than 2 individual weights deviate from average weight by more than the listed percentage, and NONE deviates by more than twice that percentage." />
+                    android:text="Acceptance (n = 20 uncoated / film-coated tablets, USP &lt;2091&gt; / IP 2026 Ch. 2.5.3): Not more than 2 individual weights deviate from average weight by more than the listed percentage, and NONE deviates by more than twice that percentage." />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -92,7 +92,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="USP &lt;1216&gt; Tablet Friability"
+                    android:text="USP/IP (2026) Tablet Friability"
                     style="@style/QcSectionTitle"
                     android:layout_marginBottom="6dp" />
 

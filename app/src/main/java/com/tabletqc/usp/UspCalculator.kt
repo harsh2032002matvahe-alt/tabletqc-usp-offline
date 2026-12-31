@@ -82,12 +82,12 @@ object UspCalculator {
             )
         }
 
-        // USP criteria: NMT 2 tablets deviate by more than ±limit%, and NONE by more than ±2×limit%
+        // USP/IP (2026) criteria: NMT 2 tablets deviate by more than ±limit%, and NONE by more than ±2×limit%
         val status = if (exceed1x <= 2 && exceed2x == 0) QcStatus.PASS else QcStatus.FAIL
 
         val sampleNote = when {
-            count < 20 -> "Note: $count tablet(s) entered. Official USP test uses 20 tablets."
-            count > 20 -> "Note: $count tablets entered (standard USP sample size is 20)."
+            count < 20 -> "Note: $count tablet(s) entered. Official USP/IP test uses 20 tablets."
+            count > 20 -> "Note: $count tablets entered (standard USP/IP sample size is 20)."
             else -> null
         }
 
@@ -111,7 +111,7 @@ object UspCalculator {
     }
 
     /**
-     * USP <1216> Tablet Friability:
+     * USP <1216> / IP 2026 Tablet Friability:
      * Friability % = ((W_initial - W_final) / W_initial) * 100
      * Acceptance: NMT 1.0% and no cracked, cleaved, or broken tablets.
      */
@@ -130,8 +130,8 @@ object UspCalculator {
 
         val note = when {
             finalWeight > initialWeight -> "Final weight exceeds initial weight — please verify W1/W2."
-            !visualOk -> "Cracked, cleaved, or broken tablets observed (USP <1216> fails)."
-            percent > 1.0 + EPS -> "Exceeds USP <1216> maximum limit of 1.0%."
+            !visualOk -> "Cracked, cleaved, or broken tablets observed (USP/IP fails)."
+            percent > 1.0 + EPS -> "Exceeds USP/IP maximum limit of 1.0%."
             else -> null
         }
 
@@ -169,9 +169,9 @@ object UspCalculator {
         if (avgWeightMg == null || avgWeightMg <= 0.0) return null
         return if (avgWeightMg <= 650.0) {
             val minTabs = kotlin.math.ceil(6500.0 / avgWeightMg).toInt()
-            "USP <1216>: Unit wt ≤650 mg → take whole tablets nearest 6.5 g (~$minTabs tabs)."
+            "USP/IP: Unit wt ≤650 mg → take whole tablets nearest 6.5 g (~$minTabs tabs)."
         } else {
-            "USP <1216>: Unit wt >650 mg → take 10 whole tablets."
+            "USP/IP: Unit wt >650 mg → take 10 whole tablets."
         }
     }
 

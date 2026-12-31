@@ -88,7 +88,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Live USP Summary"
+                        android:text="Live USP/IP Summary"
                         style="@style/QcSectionTitle" />
 
                     <TextView
@@ -336,7 +336,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="2. Weight Variation (USP &lt;2091&gt;)"
+                        android:text="2. Weight Variation (USP/IP)"
                         style="@style/QcSectionTitle" />
 
                     <TextView
@@ -593,7 +593,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:orientation="vertical">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="USP Limit" style="@style/QcLabel" />
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="USP/IP Limit" style="@style/QcLabel" />
                             <TextView android:id="@+id/tvStatLimit" android:layout_width="wrap_content" android:layout_height="wrap_content" style="@style/QcMetricValue" android:text="—" />
                         </LinearLayout>
                     </LinearLayout>
@@ -792,7 +792,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="3. Friability (USP &lt;1216&gt;)"
+                        android:text="3. Friability (USP/IP)"
                         style="@style/QcSectionTitle" />
 
                     <TextView

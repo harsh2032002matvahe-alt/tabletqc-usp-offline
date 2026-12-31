@@ -19,7 +19,7 @@ object CsvExporter {
         }
     }
 
-    fun exportRecordsCsv(context: Context, records: List<BatchRecord>, filePrefix: String = "TabletQC_USP"): File {
+    fun exportRecordsCsv(context: Context, records: List<BatchRecord>, filePrefix: String = "TabletQC_USP_IP"): File {
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val file = File(exportDir, "${filePrefix}_$stamp.csv")
@@ -48,7 +48,7 @@ object CsvExporter {
                 "Max -Dev (%)",
                 "Max +Dev (%)",
                 "Max |Var| (%)",
-                "USP Limit (%)",
+                "USP/IP Limit (%)",
                 ">1x Limit Count",
                 ">2x Limit Count",
                 "Weight Variation Status",
@@ -114,7 +114,7 @@ object CsvExporter {
 
     fun buildTextReport(record: BatchRecord): String {
         val sb = StringBuilder()
-        sb.appendLine("TABLET QC REPORT (USP)")
+        sb.appendLine("TABLET QC REPORT (USP/IP 2026)")
         sb.appendLine("====================================")
         sb.appendLine("Product Name : ${record.productName}")
         sb.appendLine("Batch No.    : ${record.batchNo}")
@@ -129,7 +129,7 @@ object CsvExporter {
         sb.appendLine("H  (Hardness)       : ${if (record.hardness.isBlank()) "—" else "${record.hardness} ${record.hardnessUnit}"}")
         sb.appendLine("T  (Thickness)      : ${if (record.thickness.isBlank()) "—" else "${record.thickness} ${record.thicknessUnit}"}")
         sb.appendLine()
-        sb.appendLine("--- Weight Variation (USP <2091>) ---")
+        sb.appendLine("--- Weight Variation (USP <2091> / IP 2026) ---")
         val wv = UspCalculator.calculateWeightVariation(record.weightsMg)
         if (wv != null) {
             sb.appendLine("Status       : ${wv.status.label} (Limit: ${UspCalculator.formatLimit(wv.uspLimitPercent)})")
@@ -161,7 +161,7 @@ object CsvExporter {
             sb.appendLine("No tablet weights recorded.")
         }
         sb.appendLine()
-        sb.appendLine("--- Friability (USP <1216>) ---")
+        sb.appendLine("--- Friability (USP <1216> / IP 2026) ---")
         if (record.friabilityPercent != null) {
             sb.appendLine("Status       : ${record.friabilityStatus.label} (Limit: NMT 1.0%)")
             sb.appendLine("W1 (Initial) : ${UspCalculator.formatDecimal(record.friabilityInitial, 4)} ${record.friabilityUnit}")

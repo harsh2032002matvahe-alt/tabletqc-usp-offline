@@ -191,7 +191,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Friability (USP &lt;1216&gt;)"
+                            android:text="Friability (USP/IP)"
                             style="@style/QcSectionTitle" />
 
                         <TextView
@@ -243,7 +243,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Weight Variation (USP &lt;2091&gt;)"
+                            android:text="Weight Variation (USP/IP)"
                             style="@style/QcSectionTitle" />
 
                         <TextView

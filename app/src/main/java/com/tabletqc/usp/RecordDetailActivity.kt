@@ -75,7 +75,7 @@ class RecordDetailActivity : AppCompatActivity() {
                             CsvExporter.shareText(
                                 this,
                                 text,
-                                "TabletQC USP - ${loaded.productName} (${loaded.batchNo})"
+                                "TabletQC USP/IP - ${loaded.productName} (${loaded.batchNo})"
                             )
                         }
                         1 -> {
@@ -135,7 +135,7 @@ class RecordDetailActivity : AppCompatActivity() {
                 append("Min / Max    : ${UspCalculator.formatDecimal(wv.minWeightMg, 2)} / ${UspCalculator.formatDecimal(wv.maxWeightMg, 2)} mg\n")
                 append("SD / %RSD    : ${UspCalculator.formatDecimal(wv.stdDevMg, 2)} mg / ${UspCalculator.formatDecimal(wv.rsdPercent, 2)}%\n")
                 append("Variation %  : ${UspCalculator.formatSignedPercent(wv.maxNegDevPercent, 2)} to ${UspCalculator.formatSignedPercent(wv.maxPosDevPercent, 2)}\n")
-                append("USP Limit    : ${UspCalculator.formatLimit(wv.uspLimitPercent)} (>1×: ${wv.exceeding1xCount}, >2×: ${wv.exceeding2xCount})")
+                append("USP/IP Limit : ${UspCalculator.formatLimit(wv.uspLimitPercent)} (>1×: ${wv.exceeding1xCount}, >2×: ${wv.exceeding2xCount})")
             }
 
             val inflater = LayoutInflater.from(this)

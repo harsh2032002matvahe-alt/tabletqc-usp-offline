@@ -30,7 +30,7 @@ class MainActivity : AppCompatActivity() {
         binding.bottomNav.setOnItemSelectedListener { item ->
             when (item.itemId) {
                 R.id.nav_new_test -> {
-                    switchTo(newTestFragment, "TabletQC USP", "100% Offline • USP <2091> & <1216>")
+                    switchTo(newTestFragment, "TabletQC USP/IP", "100% Offline • USP/IP (2026)")
                     true
                 }
                 R.id.nav_records -> {
@@ -39,7 +39,7 @@ class MainActivity : AppCompatActivity() {
                     true
                 }
                 R.id.nav_ref -> {
-                    switchTo(uspRefFragment, "USP Reference", "Weight Variation & Friability Guide")
+                    switchTo(uspRefFragment, "USP/IP Reference", "Weight Variation & Friability (2026)")
                     true
                 }
                 else -> false
