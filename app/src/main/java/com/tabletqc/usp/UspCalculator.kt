@@ -9,14 +9,14 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Pure USP <2091> Weight Variation and USP <1216> Tablet Friability calculator.
+ * Pure USP <2091> / IP 2026 (Ch. 2.5.3) Weight Variation and USP <1216> / IP 2026 Tablet Friability calculator.
  */
 object UspCalculator {
 
     private const val EPS = 1e-9
 
     /**
-     * USP <2091> Weight Variation percentage limits for uncoated / film-coated tablets:
+     * USP <2091> / IP 2026 Weight Variation percentage limits for uncoated / film-coated tablets:
      * - 130 mg or less: ±10%
      * - More than 130 mg through 324 mg: ±7.5%
      * - More than 324 mg: ±5%
@@ -93,6 +93,7 @@ object UspCalculator {
 
         return WeightVariationResult(
             count = count,
+            totalWeightMg = sum,
             avgWeightMg = avg,
             minWeightMg = minW,
             maxWeightMg = maxW,
@@ -108,6 +109,43 @@ object UspCalculator {
             items = items,
             sampleNote = sampleNote
         )
+    }
+
+    /**
+     * Combines multiple Weight Variation checks conducted within the same batch (e.g., Start / Middle / End).
+     * Overall WV status is FAIL if ANY check fails; PASS only if all populated checks pass.
+     */
+    fun summarizeBatchChecks(results: List<WeightVariationResult>): BatchWeightChecksSummary? {
+        if (results.isEmpty()) return null
+        val totalTabs = results.sumOf { it.count }
+        val combinedTotalMg = results.sumOf { it.totalWeightMg }
+        val combinedAvgMg = if (totalTabs > 0) combinedTotalMg / totalTabs else 0.0
+        val worstAbsDev = results.maxOf { it.maxAbsDevPercent }
+        val totalExceed1x = results.sumOf { it.exceeding1xCount }
+        val totalExceed2x = results.sumOf { it.exceeding2xCount }
+        val overallStatus = if (results.any { it.status == QcStatus.FAIL }) {
+            QcStatus.FAIL
+        } else {
+            QcStatus.PASS
+        }
+        return BatchWeightChecksSummary(
+            checkCount = results.size,
+            totalTablets = totalTabs,
+            combinedTotalWeightMg = combinedTotalMg,
+            combinedAvgWeightMg = combinedAvgMg,
+            worstMaxAbsDevPercent = worstAbsDev,
+            totalExceeding1x = totalExceed1x,
+            totalExceeding2x = totalExceed2x,
+            overallStatus = overallStatus
+        )
+    }
+
+    /**
+     * Percentage difference of measured average weight vs BMR/Label target average weight.
+     */
+    fun targetDiffPercent(measuredAvgMg: Double, targetAvgMg: Double?): Double? {
+        if (targetAvgMg == null || !targetAvgMg.isFinite() || targetAvgMg <= 0.0) return null
+        return ((measuredAvgMg - targetAvgMg) / targetAvgMg) * 100.0
     }
 
     /**
@@ -173,6 +211,11 @@ object UspCalculator {
         } else {
             "USP/IP: Unit wt >650 mg → take 10 whole tablets."
         }
+    }
+
+    fun formatTotalWeight(totalMg: Double?): String {
+        if (totalMg == null || !totalMg.isFinite()) return "—"
+        return "${formatDecimal(totalMg, 2)} mg (${formatDecimal(totalMg / 1000.0, 4)} g)"
     }
 
     fun formatDecimal(value: Double?, decimals: Int = 2): String {

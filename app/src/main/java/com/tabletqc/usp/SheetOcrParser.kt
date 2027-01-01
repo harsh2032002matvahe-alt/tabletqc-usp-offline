@@ -32,6 +32,7 @@ data class ParsedMetadataHints(
     val batchSize: String? = null,
     val mfgDate: String? = null,
     val expDate: String? = null,
+    val targetAvgWeightMg: Double? = null,
     val friabilityW1: Double? = null,
     val friabilityW2: Double? = null,
     val dt: String? = null,
@@ -48,7 +49,7 @@ data class SheetParseResult(
 
 /**
  * Offline OCR parser tailored for pharmaceutical tablet weight log sheets / tables.
- * Uses bundled ML Kit Text Recognition (Latin) — zero internet required.
+ * Uses OcrEngine (bundled ML Kit Text Recognition with multi-pass contrast/rotation fallback).
  */
 object SheetOcrParser {
 
@@ -58,7 +59,7 @@ object SheetOcrParser {
     private val NUMBER_TOKEN_REGEX = Regex("""(?<![A-Za-z0-9./-])(\d+(?:\.\d{1,5})?)(?:\s*(?:mg|gm|g))?(?![A-Za-z0-9./:-])""", RegexOption.IGNORE_CASE)
 
     private val IGNORE_LINE_KEYWORDS = listOf(
-        "average", "avg", "mean", "total", "sum", "std", "rsd", "limit",
+        "average", "avg", "mean", "total", "sum", "std", "rsd", "limit", "target", "theoretical",
         "min:", "max:", "minimum", "maximum", "batch", "mfg", "exp", "expiry",
         "manufacture", "product", "page", "date", "time", "sign", "checked",
         "verified", "reviewed", "sop", "form no", "ar no", "spec", "doc no",
@@ -69,19 +70,23 @@ object SheetOcrParser {
     fun recognizeFromUri(
         context: Context,
         uri: Uri,
-        onSuccess: (SheetParseResult) -> Unit,
+        onBitmapReady: (Bitmap?) -> Unit = {},
+        onSuccess: (SheetParseResult, Bitmap?) -> Unit,
         onError: (Throwable) -> Unit
     ) {
-        val bitmap = runCatching { ImageUtils.decodeOrientedBitmap(context, uri, maxDimension = 2048) }
-            .getOrElse {
-                onError(it)
-                return
-            }
-        if (bitmap == null) {
-            onError(IllegalStateException("Could not decode the selected image."))
-            return
-        }
-        recognizeFromBitmap(bitmap, onSuccess, onError)
+        OcrEngine.decodeAndRecognize(
+            context = context,
+            uri = uri,
+            scoreResult = { text ->
+                val res = parseVisionText(text)
+                res.candidates.count { it.selected } * 2 + BatchDocOcrParser.countBatchFields(res.metadataHints)
+            },
+            onBitmapReady = onBitmapReady,
+            onSuccess = { visionText, bmp ->
+                onSuccess(parseVisionText(visionText), bmp)
+            },
+            onError = onError
+        )
     }
 
     fun recognizeFromBitmap(
@@ -89,19 +94,17 @@ object SheetOcrParser {
         onSuccess: (SheetParseResult) -> Unit,
         onError: (Throwable) -> Unit
     ) {
-        val image = InputImage.fromBitmap(bitmap, 0)
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        recognizer.process(image)
-            .addOnSuccessListener { visionText ->
-                val result = parseVisionText(visionText)
-                onSuccess(result)
-            }
-            .addOnFailureListener { e ->
-                onError(e)
-            }
-            .addOnCompleteListener {
-                runCatching { recognizer.close() }
-            }
+        OcrEngine.runMultiPassOnBitmap(
+            bitmap = bitmap,
+            scoreResult = { text ->
+                val res = parseVisionText(text)
+                res.candidates.count { it.selected } * 2 + BatchDocOcrParser.countBatchFields(res.metadataHints)
+            },
+            onSuccess = { visionText ->
+                onSuccess(parseVisionText(visionText))
+            },
+            onError = onError
+        )
     }
 
     private fun parseVisionText(visionText: Text): SheetParseResult {
@@ -273,6 +276,8 @@ object SheetOcrParser {
     private fun normalizeLineForParsing(input: String): String {
         var s = input
             .replace('\u00A0', ' ')
+            .replace('·', '.')
+            .replace('•', '.')
             .replace('|', ' ')
             .replace(';', ' ')
             .replace('\t', ' ')
@@ -280,9 +285,12 @@ object SheetOcrParser {
         s = Regex("""(\d)\s*\.\s*(\d)""").replace(s, "$1.$2")
         // Normalize decimal comma: "502,4" -> "502.4" (only 1-4 decimal digits)
         s = Regex("""(\d),(\d{1,4})\b""").replace(s, "$1.$2")
-        // Fix common OCR letter-for-digit mistakes inside numeric-looking chunks
-        s = Regex("""(?<=\d)[Oo](?=\d|\.)|(?<=\.)[Oo](?=\d)""").replace(s, "0")
-        s = Regex("""(?<=\d)[lI](?=\d|\.)|(?<=\.)[lI](?=\d)""").replace(s, "1")
+        // Fix common OCR / handwriting letter-for-digit mistakes strictly adjacent to digits
+        s = Regex("""(?<=\d)[Oo](?=\d|\.)|(?<=\.)[Oo](?=\d)|(?<!\w)[Oo](?=\.\d)""").replace(s, "0")
+        s = Regex("""(?<=\d)[lI](?=\d|\.)|(?<=\.)[lI](?=\d)|(?<!\w)[lI](?=\d{2,})""").replace(s, "1")
+        s = Regex("""(?<=\d)[Ss](?=\d|\.)|(?<=\.)[Ss](?=\d)""").replace(s, "5")
+        s = Regex("""(?<=\d)[Zz](?=\d|\.)|(?<=\.)[Zz](?=\d)""").replace(s, "2")
+        s = Regex("""(?<=\d)B(?=\d|\.)|(?<=\.)B(?=\d)""").replace(s, "8")
         return s.trim()
     }
 

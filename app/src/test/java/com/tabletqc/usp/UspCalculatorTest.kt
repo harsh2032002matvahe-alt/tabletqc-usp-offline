@@ -101,4 +101,31 @@ class UspCalculatorTest {
         val large = UspCalculator.recommendedFriabilitySampleNote(700.0)!!
         assertTrue(large.contains("10 whole tablets"))
     }
+
+    @Test
+    fun computesTotalWeightAndCombinedBatchChecksSummary() {
+        val c1 = UspCalculator.calculateWeightVariation(List(20) { 500.0 })!!
+        assertEquals(10000.0, c1.totalWeightMg, 1e-6)
+        assertEquals("10000.00 mg (10.0000 g)", UspCalculator.formatTotalWeight(c1.totalWeightMg))
+
+        // Second check fails (1 tablet >2x limit)
+        val c2Weights = MutableList(19) { 500.0 }.apply { add(570.0) }
+        val c2 = UspCalculator.calculateWeightVariation(c2Weights)!!
+        assertEquals(10070.0, c2.totalWeightMg, 1e-6)
+        assertEquals(QcStatus.FAIL, c2.status)
+
+        val combined = UspCalculator.summarizeBatchChecks(listOf(c1, c2))!!
+        assertEquals(2, combined.checkCount)
+        assertEquals(40, combined.totalTablets)
+        assertEquals(20070.0, combined.combinedTotalWeightMg, 1e-6)
+        assertEquals(501.75, combined.combinedAvgWeightMg, 1e-6)
+        assertEquals(QcStatus.FAIL, combined.overallStatus)
+    }
+
+    @Test
+    fun computesTargetDiffAgainstBmrAvgWeight() {
+        assertEquals(0.24, UspCalculator.targetDiffPercent(501.2, 500.0)!!, 1e-4)
+        assertEquals(-1.0, UspCalculator.targetDiffPercent(495.0, 500.0)!!, 1e-4)
+        assertNull(UspCalculator.targetDiffPercent(500.0, null))
+    }
 }

@@ -2,9 +2,11 @@ package com.tabletqc.usp
 
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -103,6 +105,9 @@ class RecordDetailActivity : AppCompatActivity() {
             append("Batch Size  : ${r.batchSize.ifBlank { "—" }}\n")
             append("MFG Date    : ${r.mfgDate.ifBlank { "—" }}\n")
             append("EXP Date    : ${r.expDate.ifBlank { "—" }}")
+            if (r.targetAvgWeightMg != null) {
+                append("\nBMR Avg Wt  : ${UspCalculator.formatDecimal(r.targetAvgWeightMg, 2)} mg")
+            }
         }
         binding.tvDetailMetaGrid.text = metaLines
 
@@ -124,43 +129,115 @@ class RecordDetailActivity : AppCompatActivity() {
             binding.tvDetailFriBody.text = "Not recorded."
         }
 
-        // Weight Variation
+        // Weight Variation (single or multiple checks per batch)
         UiHelpers.applyStatusPill(binding.tvDetailWvStatus, r.weightVarStatus)
-        val wv = UspCalculator.calculateWeightVariation(r.weightsMg)
+        val sessions = r.weightChecks.ifEmpty {
+            if (r.weightsMg.isNotEmpty()) {
+                listOf(WeightCheckSession(label = "Check 1", weightUnit = r.weightUnit, weightsMg = r.weightsMg, photoPath = r.photoPath))
+            } else {
+                emptyList()
+            }
+        }
+        val sessionResults = sessions.mapNotNull { s ->
+            UspCalculator.calculateWeightVariation(s.weightsMg)?.let { s to it }
+        }
+
         binding.containerDetailDeviations.removeAllViews()
-        if (wv != null) {
-            binding.tvDetailWvSummary.text = buildString {
-                append("Sample (n)   : ${wv.count}\n")
-                append("Avg Weight   : ${UspCalculator.formatDecimal(wv.avgWeightMg, 2)} mg\n")
-                append("Min / Max    : ${UspCalculator.formatDecimal(wv.minWeightMg, 2)} / ${UspCalculator.formatDecimal(wv.maxWeightMg, 2)} mg\n")
-                append("SD / %RSD    : ${UspCalculator.formatDecimal(wv.stdDevMg, 2)} mg / ${UspCalculator.formatDecimal(wv.rsdPercent, 2)}%\n")
-                append("Variation %  : ${UspCalculator.formatSignedPercent(wv.maxNegDevPercent, 2)} to ${UspCalculator.formatSignedPercent(wv.maxPosDevPercent, 2)}\n")
-                append("USP/IP Limit : ${UspCalculator.formatLimit(wv.uspLimitPercent)} (>1×: ${wv.exceeding1xCount}, >2×: ${wv.exceeding2xCount})")
+        if (sessionResults.isNotEmpty()) {
+            val combined = UspCalculator.summarizeBatchChecks(sessionResults.map { it.second })
+            binding.tvDetailWvSummary.text = if (sessionResults.size > 1 && combined != null) {
+                buildString {
+                    append("Checks       : ${combined.checkCount} (${combined.totalTablets} total tablets)\n")
+                    append("Total Weight : ${UspCalculator.formatTotalWeight(combined.combinedTotalWeightMg)}\n")
+                    append("Combined Avg : ${UspCalculator.formatDecimal(combined.combinedAvgWeightMg, 2)} mg")
+                    UspCalculator.targetDiffPercent(combined.combinedAvgWeightMg, r.targetAvgWeightMg)?.let {
+                        append(" (vs BMR: ${UspCalculator.formatSignedPercent(it, 2)})")
+                    }
+                    append("\nWorst |Var|  : ${UspCalculator.formatDecimal(combined.worstMaxAbsDevPercent, 2)}%")
+                }
+            } else {
+                val wv = sessionResults.first().second
+                buildString {
+                    append("Sample (n)   : ${wv.count}\n")
+                    append("Total Weight : ${UspCalculator.formatTotalWeight(wv.totalWeightMg)}\n")
+                    append("Avg Weight   : ${UspCalculator.formatDecimal(wv.avgWeightMg, 2)} mg")
+                    UspCalculator.targetDiffPercent(wv.avgWeightMg, r.targetAvgWeightMg)?.let {
+                        append(" (vs BMR: ${UspCalculator.formatSignedPercent(it, 2)})")
+                    }
+                    append("\nMin / Max    : ${UspCalculator.formatDecimal(wv.minWeightMg, 2)} / ${UspCalculator.formatDecimal(wv.maxWeightMg, 2)} mg\n")
+                    append("SD / %RSD    : ${UspCalculator.formatDecimal(wv.stdDevMg, 2)} mg / ${UspCalculator.formatDecimal(wv.rsdPercent, 2)}%\n")
+                    append("Variation %  : ${UspCalculator.formatSignedPercent(wv.maxNegDevPercent, 2)} to ${UspCalculator.formatSignedPercent(wv.maxPosDevPercent, 2)}\n")
+                    append("USP/IP Limit : ${UspCalculator.formatLimit(wv.uspLimitPercent)} (>1×: ${wv.exceeding1xCount}, >2×: ${wv.exceeding2xCount})")
+                }
             }
 
             val inflater = LayoutInflater.from(this)
-            wv.items.forEachIndexed { idx, item ->
-                val row = inflater.inflate(R.layout.item_detail_deviation, binding.containerDetailDeviations, false)
-                if (idx % 2 == 1) {
-                    row.setBackgroundColor(getColor(R.color.bg_surface_alt))
+            val density = resources.displayMetrics.density
+            sessionResults.forEachIndexed { sIdx, (session, wv) ->
+                if (sessionResults.size > 1) {
+                    val headerBox = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setBackgroundResource(R.drawable.bg_metric_box)
+                        val p = (10 * density).toInt()
+                        setPadding(p, p, p, p)
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply {
+                            topMargin = if (sIdx == 0) 0 else (12 * density).toInt()
+                            bottomMargin = (4 * density).toInt()
+                        }
+                    }
+                    val tvHeader = TextView(this).apply {
+                        text = "${session.label}  •  ${wv.status.label} (${UspCalculator.formatLimit(wv.uspLimitPercent)})"
+                        textSize = 13f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(
+                            getColor(
+                                if (wv.status == QcStatus.PASS) R.color.status_pass_fg else R.color.status_fail_fg
+                            )
+                        )
+                    }
+                    val tvSub = TextView(this).apply {
+                        text = buildString {
+                            append("n=${wv.count}  •  Total: ${UspCalculator.formatTotalWeight(wv.totalWeightMg)}\n")
+                            append("Avg: ${UspCalculator.formatDecimal(wv.avgWeightMg, 2)} mg  •  Min/Max: ${UspCalculator.formatDecimal(wv.minWeightMg, 2)}/${UspCalculator.formatDecimal(wv.maxWeightMg, 2)}\n")
+                            append("Var: ${UspCalculator.formatSignedPercent(wv.maxNegDevPercent, 2)} to ${UspCalculator.formatSignedPercent(wv.maxPosDevPercent, 2)}  •  SD: ${UspCalculator.formatDecimal(wv.stdDevMg, 2)}  •  RSD: ${UspCalculator.formatDecimal(wv.rsdPercent, 2)}%")
+                        }
+                        textSize = 12f
+                        setTextColor(getColor(R.color.text_secondary))
+                        fontFeatureSettings = "tnum"
+                    }
+                    headerBox.addView(tvHeader)
+                    headerBox.addView(tvSub)
+                    binding.containerDetailDeviations.addView(headerBox)
                 }
-                row.findViewById<TextView>(R.id.tvDevIdx).text = String.format(Locale.US, "#%02d", item.index)
-                row.findViewById<TextView>(R.id.tvDevWeight).text = "${UspCalculator.formatDecimal(item.weightMg, 2)} mg"
-                val tvPct = row.findViewById<TextView>(R.id.tvDevPercent)
-                UiHelpers.applyDeviationPill(
-                    tvPct,
-                    item.level,
-                    UspCalculator.formatSignedPercent(item.deviationPercent, 2)
-                )
-                binding.containerDetailDeviations.addView(row)
+
+                wv.items.forEachIndexed { idx, item ->
+                    val row = inflater.inflate(R.layout.item_detail_deviation, binding.containerDetailDeviations, false)
+                    if (idx % 2 == 1) {
+                        row.setBackgroundColor(getColor(R.color.bg_surface_alt))
+                    }
+                    row.findViewById<TextView>(R.id.tvDevIdx).text = String.format(Locale.US, "#%02d", item.index)
+                    row.findViewById<TextView>(R.id.tvDevWeight).text = "${UspCalculator.formatDecimal(item.weightMg, 2)} mg"
+                    val tvPct = row.findViewById<TextView>(R.id.tvDevPercent)
+                    UiHelpers.applyDeviationPill(
+                        tvPct,
+                        item.level,
+                        UspCalculator.formatSignedPercent(item.deviationPercent, 2)
+                    )
+                    binding.containerDetailDeviations.addView(row)
+                }
             }
         } else {
             binding.tvDetailWvSummary.text = "No tablet weights recorded."
         }
 
-        // Photo
-        if (!r.photoPath.isNullOrBlank() && File(r.photoPath).exists()) {
-            val bmp = BitmapFactory.decodeFile(r.photoPath)
+        // Photo (show first available saved sheet photo)
+        val firstPhotoPath = r.photoPath?.takeIf { File(it).exists() }
+            ?: sessions.firstOrNull { !it.photoPath.isNullOrBlank() && File(it.photoPath).exists() }?.photoPath
+        if (!firstPhotoPath.isNullOrBlank()) {
+            val bmp = BitmapFactory.decodeFile(firstPhotoPath)
             if (bmp != null) {
                 binding.cardDetailPhoto.visibility = View.VISIBLE
                 binding.ivDetailPhoto.setImageBitmap(bmp)

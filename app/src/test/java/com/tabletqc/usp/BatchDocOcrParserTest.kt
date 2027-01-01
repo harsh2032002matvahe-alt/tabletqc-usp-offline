@@ -86,4 +86,23 @@ class BatchDocOcrParserTest {
         assertEquals("11/2028", BatchDocOcrParser.normalizeDate("14-Nov-28"))
         assertEquals("03/2027", BatchDocOcrParser.normalizeDate("03/2027"))
     }
+
+    @Test
+    fun parsesAvgWeightFromBmrAndLabelInMgAndG() {
+        val bmrLines = listOf(
+            "Product Name: Amoxicillin Tablets IP 500 mg",
+            "Theoretical Avg. Weight: 650.5 mg",
+            "Batch No.: AMX-2701"
+        )
+        val bmr = BatchDocOcrParser.parseFromLines(bmrLines)
+        assertEquals(650.5, bmr.targetAvgWeightMg!!, 1e-6)
+
+        val labelLines = listOf(
+            "Product: Paracetamol Tablets 500 mg",
+            "Avg. Wt.:",
+            "0.500 g"
+        )
+        val label = BatchDocOcrParser.parseFromLines(labelLines)
+        assertEquals(500.0, label.targetAvgWeightMg!!, 1e-6)
+    }
 }

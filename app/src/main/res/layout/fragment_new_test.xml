@@ -184,6 +184,16 @@
                             style="@style/QcMetricValue" />
                     </LinearLayout>
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvLiveTotalWt"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Total Tablet Weight: —"
+                    android:textSize="12sp"
+                    android:textColor="@color/text_secondary"
+                    android:fontFeatureSettings="tnum" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -349,6 +359,14 @@
                     </LinearLayout>
 
                     <ImageButton
+                        android:id="@+id/btnDocRotatePhoto"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:src="@drawable/ic_rotate"
+                        android:contentDescription="Rotate 90 degrees and rescan" />
+
+                    <ImageButton
                         android:id="@+id/btnRemoveDocPhoto"
                         android:layout_width="34dp"
                         android:layout_height="34dp"
@@ -463,10 +481,28 @@
                             android:maxLines="1" />
                     </com.google.android.material.textfield.TextInputLayout>
                 </LinearLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/tilTargetAvgWt"
+                    style="@style/QcInputLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:hint="Avg. Weight (mg) — BMR / Label">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etTargetAvgWt"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="numberDecimal"
+                        android:hint="e.g. 500.0"
+                        android:fontFeatureSettings="tnum"
+                        android:maxLines="1" />
+                </com.google.android.material.textfield.TextInputLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Card 2: Weight Variation from Photo Sheet (USP <2091>) -->
+        <!-- Card 2: Weight Variation from Photo Sheet (USP <2091> / IP 2026) -->
         <com.google.android.material.card.MaterialCardView
             style="@style/QcCard"
             android:layout_width="match_parent"
@@ -508,10 +544,98 @@
                         android:textColor="@color/status_na_fg" />
                 </LinearLayout>
 
+                <!-- Combined multi-check summary banner -->
+                <TextView
+                    android:id="@+id/tvCombinedWvSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:background="@color/brand_primary_container"
+                    android:padding="8dp"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/brand_primary_dark"
+                    android:fontFeatureSettings="tnum"
+                    android:visibility="gone" />
+
+                <!-- Multi-check tabs + Add Check -->
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:layout_marginBottom="8dp">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupWvChecks"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:singleSelection="true"
+                            app:selectionRequired="true"
+                            app:singleLine="true" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnAddWvCheck"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="6dp"
+                            android:text="+ Add Check"
+                            android:textAllCaps="false"
+                            android:textSize="12sp"
+                            app:cornerRadius="999dp"
+                            android:minWidth="0dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+
+                <!-- Active check label & remove -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="8dp">
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/QcInputLayout"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:hint="Check Label (e.g. Start / 0 hr)">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etCheckLabel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="textCapWords"
+                            android:maxLines="1" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnRemoveWvCheck"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="6dp"
+                        android:text="Remove"
+                        android:textAllCaps="false"
+                        android:textSize="12sp"
+                        android:textColor="@color/status_fail_fg"
+                        android:minWidth="0dp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Select or capture a weight log sheet photo. Text is read offline on your device and can be edited before saving."
+                    android:text="Select or capture a weight log sheet photo (prints &amp; clear block digits). Always verify extracted rows before saving."
                     android:textSize="12sp"
                     android:textColor="@color/text_secondary"
                     android:layout_marginBottom="10dp" />
@@ -697,6 +821,14 @@
                     </LinearLayout>
 
                     <ImageButton
+                        android:id="@+id/btnRotatePhoto"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:src="@drawable/ic_rotate"
+                        android:contentDescription="Rotate 90 degrees and rescan" />
+
+                    <ImageButton
                         android:id="@+id/btnRemovePhoto"
                         android:layout_width="36dp"
                         android:layout_height="36dp"
@@ -751,6 +883,27 @@
                             <TextView android:id="@+id/tvStatLimit" android:layout_width="wrap_content" android:layout_height="wrap_content" style="@style/QcMetricValue" android:text="—" />
                         </LinearLayout>
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvStatTotalWt"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="Total Weight: —"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/brand_primary_dark"
+                        android:fontFeatureSettings="tnum" />
+
+                    <TextView
+                        android:id="@+id/tvStatTargetDiff"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textSize="12sp"
+                        android:textColor="@color/text_secondary"
+                        android:fontFeatureSettings="tnum"
+                        android:visibility="gone" />
 
                     <View
                         android:layout_width="match_parent"

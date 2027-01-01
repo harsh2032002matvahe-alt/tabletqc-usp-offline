@@ -1,5 +1,7 @@
 package com.tabletqc.usp
 
+import java.util.UUID
+
 enum class QcStatus(val label: String) {
     PASS("PASS"),
     FAIL("FAIL"),
@@ -27,6 +29,7 @@ data class TabletDeviation(
 
 data class WeightVariationResult(
     val count: Int,
+    val totalWeightMg: Double,
     val avgWeightMg: Double,
     val minWeightMg: Double,
     val maxWeightMg: Double,
@@ -41,6 +44,26 @@ data class WeightVariationResult(
     val status: QcStatus,
     val items: List<TabletDeviation>,
     val sampleNote: String?
+)
+
+data class WeightCheckSession(
+    val id: String = UUID.randomUUID().toString(),
+    val label: String,
+    val weightUnit: String = "mg",
+    val weightsMg: List<Double>,
+    val photoPath: String? = null,
+    val recordedAt: Long = System.currentTimeMillis()
+)
+
+data class BatchWeightChecksSummary(
+    val checkCount: Int,
+    val totalTablets: Int,
+    val combinedTotalWeightMg: Double,
+    val combinedAvgWeightMg: Double,
+    val worstMaxAbsDevPercent: Double,
+    val totalExceeding1x: Int,
+    val totalExceeding2x: Int,
+    val overallStatus: QcStatus
 )
 
 data class FriabilityResult(
@@ -61,6 +84,7 @@ data class BatchRecord(
     val batchSize: String,
     val mfgDate: String,
     val expDate: String,
+    val targetAvgWeightMg: Double? = null,
     val disintegrationTime: String,
     val dtUnit: String = "min",
     val hardness: String,
@@ -69,6 +93,8 @@ data class BatchRecord(
     val thicknessUnit: String = "mm",
     val weightsMg: List<Double>,
     val weightUnit: String = "mg",
+    val weightChecks: List<WeightCheckSession> = emptyList(),
+    val totalWeightMg: Double? = null,
     val avgWeightMg: Double?,
     val minWeightMg: Double?,
     val maxWeightMg: Double?,

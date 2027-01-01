@@ -1,6 +1,5 @@
 package com.tabletqc.usp
 
-import android.app.DatePickerDialog
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -13,18 +12,34 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.NumberPicker
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
+import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.tabletqc.usp.databinding.FragmentNewTestBinding
 import java.io.File
 import java.util.Calendar
 import java.util.Locale
+import java.util.UUID
+
+private data class EditableWeightCheck(
+    val id: String = UUID.randomUUID().toString(),
+    var label: String,
+    var weightUnit: String = "mg",
+    val weightStrings: MutableList<String> = mutableListOf(),
+    var photoBitmap: Bitmap? = null,
+    var existingPhotoPath: String? = null,
+    var photoDirty: Boolean = false,
+    var rawOcrText: String = "",
+    var metadataHints: ParsedMetadataHints? = null,
+    var ocrNote: String? = null
+)
 
 class NewTestFragment : Fragment() {
 
@@ -32,59 +47,61 @@ class NewTestFragment : Fragment() {
     private val binding get() = _binding!!
 
     private lateinit var db: DatabaseHelper
-    private val weightStrings = mutableListOf<String>()
+
+    // Multiple Weight Variation checks within one batch
+    private val weightChecks = mutableListOf<EditableWeightCheck>()
+    private var activeCheckIndex: Int = 0
+    private var suppressingLabelWatcher = false
+    private var suppressingUnitToggle = false
     private val rowDevViews = mutableListOf<TextView>()
 
-    private var weightUnit: String = "mg" // "mg" or "g"
-    private var friUnit: String = "g"     // "g" or "mg"
+    private var friUnit: String = "g"
 
-    private var currentPhotoUri: Uri? = null
-    private var currentPhotoBitmap: Bitmap? = null
-    private var existingPhotoPath: String? = null
-    private var cameraOutputUri: Uri? = null
-    private var lastRawOcrText: String = ""
-    private var lastMetadataHints: ParsedMetadataHints? = null
-
+    // Indent / BMR / Label photo state
     private var docPhotoBitmap: Bitmap? = null
     private var docCameraOutputUri: Uri? = null
     private var lastDocRawOcrText: String = ""
     private var lastDocHints: ParsedMetadataHints? = null
 
+    private var sheetCameraOutputUri: Uri? = null
+
     private var editingRecordId: Long = 0L
     private var editingCreatedAt: Long = 0L
+
+    private val currentCheck: EditableWeightCheck
+        get() {
+            if (weightChecks.isEmpty()) {
+                weightChecks.add(EditableWeightCheck(label = defaultLabelFor(0)))
+                activeCheckIndex = 0
+            }
+            if (activeCheckIndex !in weightChecks.indices) activeCheckIndex = 0
+            return weightChecks[activeCheckIndex]
+        }
 
     private val pickImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
-        if (uri != null) {
-            processSelectedSheetPhoto(uri)
-        }
+        if (uri != null) processSelectedSheetPhoto(uri)
     }
 
     private val takePhotoLauncher = registerForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { success ->
-        val uri = cameraOutputUri
-        if (success && uri != null) {
-            processSelectedSheetPhoto(uri)
-        }
+        val uri = sheetCameraOutputUri
+        if (success && uri != null) processSelectedSheetPhoto(uri)
     }
 
     private val pickDocImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
-        if (uri != null) {
-            processDocPhoto(uri)
-        }
+        if (uri != null) processDocPhoto(uri)
     }
 
     private val takeDocPhotoLauncher = registerForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { success ->
         val uri = docCameraOutputUri
-        if (success && uri != null) {
-            processDocPhoto(uri)
-        }
+        if (success && uri != null) processDocPhoto(uri)
     }
 
     override fun onCreateView(
@@ -100,15 +117,27 @@ class NewTestFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         db = DatabaseHelper(requireContext())
 
+        if (weightChecks.isEmpty()) {
+            weightChecks.add(EditableWeightCheck(label = defaultLabelFor(0)))
+        }
+
         setupDropdowns()
         setupDatePickers()
         setupListeners()
+        syncActiveCheckToUi(rebuildChips = true)
         recalculateAll()
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+    }
+
+    private fun defaultLabelFor(index: Int): String = when (index) {
+        0 -> "Check 1 (Start)"
+        1 -> "Check 2 (Middle)"
+        2 -> "Check 3 (End)"
+        else -> "Check ${index + 1}"
     }
 
     private fun setupDropdowns() {
@@ -146,7 +175,7 @@ class NewTestFragment : Fragment() {
 
     private fun showMonthYearPicker(title: String, currentValue: String, onPicked: (String) -> Unit) {
         val cal = Calendar.getInstance()
-        var initialMonth = cal.get(Calendar.MONTH) + 1 // 1..12
+        var initialMonth = cal.get(Calendar.MONTH) + 1
         var initialYear = cal.get(Calendar.YEAR)
 
         val normalized = BatchDocOcrParser.normalizeDate(currentValue)
@@ -161,37 +190,29 @@ class NewTestFragment : Fragment() {
         val density = resources.displayMetrics.density
         val pad = (16 * density).toInt()
 
-        val row = android.widget.LinearLayout(requireContext()).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
+        val row = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER
             setPadding(pad, pad, pad, pad / 2)
         }
 
-        val monthPicker = android.widget.NumberPicker(requireContext()).apply {
+        val monthPicker = NumberPicker(requireContext()).apply {
             minValue = 1
             maxValue = 12
             displayedValues = months
             value = initialMonth
             wrapSelectorWheel = true
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                0,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            ).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = (12 * density).toInt()
             }
         }
 
-        val yearPicker = android.widget.NumberPicker(requireContext()).apply {
+        val yearPicker = NumberPicker(requireContext()).apply {
             minValue = 2010
             maxValue = 2050
             value = initialYear.coerceIn(2010, 2050)
             wrapSelectorWheel = false
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                0,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            ).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = (12 * density).toInt()
             }
         }
@@ -210,9 +231,57 @@ class NewTestFragment : Fragment() {
     }
 
     private fun setupListeners() {
-        binding.btnPickDocPhoto.setOnClickListener {
-            pickDocImageLauncher.launch("image/*")
+        // Target / BMR Avg Weight live watcher
+        binding.etTargetAvgWt.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                recalculateAll()
+            }
+        })
+
+        // Multi-check controls
+        binding.btnAddWvCheck.setOnClickListener {
+            val newIdx = weightChecks.size
+            weightChecks.add(EditableWeightCheck(label = defaultLabelFor(newIdx)))
+            activeCheckIndex = newIdx
+            syncActiveCheckToUi(rebuildChips = true)
+            recalculateAll()
+            Toast.makeText(
+                requireContext(),
+                "Added ${currentCheck.label}",
+                Toast.LENGTH_SHORT
+            ).show()
         }
+
+        binding.etCheckLabel.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (suppressingLabelWatcher) return
+                currentCheck.label = s?.toString()?.trim().orEmpty().ifBlank { defaultLabelFor(activeCheckIndex) }
+                refreshCheckChipLabels()
+            }
+        })
+
+        binding.btnRemoveWvCheck.setOnClickListener {
+            if (weightChecks.size <= 1) return@setOnClickListener
+            val label = currentCheck.label
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Remove $label?")
+                .setMessage("Delete this weight variation check and its weights from the current batch?")
+                .setPositiveButton("Remove") { _, _ ->
+                    weightChecks.removeAt(activeCheckIndex)
+                    activeCheckIndex = (activeCheckIndex - 1).coerceAtLeast(0)
+                    syncActiveCheckToUi(rebuildChips = true)
+                    recalculateAll()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+
+        // Indent / BMR / Label photo scan
+        binding.btnPickDocPhoto.setOnClickListener { pickDocImageLauncher.launch("image/*") }
 
         binding.btnTakeDocPhoto.setOnClickListener {
             val photoFile = ImageUtils.createCameraPhotoFile(requireContext())
@@ -226,7 +295,7 @@ class NewTestFragment : Fragment() {
                 .onFailure {
                     Toast.makeText(
                         requireContext(),
-                        "Camera unavailable on this device. Please use Label / BMR Photo.",
+                        "Camera unavailable. Please use Label / BMR Photo.",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -236,12 +305,21 @@ class NewTestFragment : Fragment() {
             docPhotoBitmap?.let { UiHelpers.showPhotoDialog(requireContext(), it) }
         }
 
+        binding.btnDocRotatePhoto.setOnClickListener {
+            val bmp = docPhotoBitmap ?: return@setOnClickListener
+            val rotated = ImageUtils.rotateBitmap(bmp, 90f)
+            docPhotoBitmap = rotated
+            binding.ivDocPreview.setImageBitmap(rotated)
+            runDocOcrOnBitmap(rotated)
+        }
+
         binding.btnRemoveDocPhoto.setOnClickListener {
             docPhotoBitmap = null
             lastDocRawOcrText = ""
             lastDocHints = null
             binding.layoutDocPhotoPreview.visibility = View.GONE
             binding.layoutDocOcrLoading.visibility = View.GONE
+            binding.btnDocReviewApply.visibility = View.GONE
         }
 
         binding.btnDocReviewApply.setOnClickListener {
@@ -252,9 +330,8 @@ class NewTestFragment : Fragment() {
             showRawOcrDialog(lastDocRawOcrText, "Indent / BMR / Label OCR Text")
         }
 
-        binding.btnPickPhoto.setOnClickListener {
-            pickImageLauncher.launch("image/*")
-        }
+        // Weight sheet photo scan (per active check)
+        binding.btnPickPhoto.setOnClickListener { pickImageLauncher.launch("image/*") }
 
         binding.btnTakePhoto.setOnClickListener {
             val photoFile = ImageUtils.createCameraPhotoFile(requireContext())
@@ -263,45 +340,58 @@ class NewTestFragment : Fragment() {
                 "${requireContext().packageName}.fileprovider",
                 photoFile
             )
-            cameraOutputUri = uri
+            sheetCameraOutputUri = uri
             runCatching { takePhotoLauncher.launch(uri) }
                 .onFailure {
                     Toast.makeText(
                         requireContext(),
-                        "Camera unavailable on this device. Please use Select Photo.",
+                        "Camera unavailable. Please use Select Photo.",
                         Toast.LENGTH_LONG
                     ).show()
                 }
         }
 
         binding.ivSheetPreview.setOnClickListener {
-            currentPhotoBitmap?.let { UiHelpers.showPhotoDialog(requireContext(), it) }
+            currentCheck.photoBitmap?.let { UiHelpers.showPhotoDialog(requireContext(), it) }
+        }
+
+        binding.btnRotatePhoto.setOnClickListener {
+            val check = currentCheck
+            val bmp = check.photoBitmap ?: return@setOnClickListener
+            val rotated = ImageUtils.rotateBitmap(bmp, 90f)
+            check.photoBitmap = rotated
+            check.photoDirty = true
+            binding.ivSheetPreview.setImageBitmap(rotated)
+            runSheetOcrOnBitmap(check, rotated)
         }
 
         binding.btnRemovePhoto.setOnClickListener {
-            currentPhotoUri = null
-            existingPhotoPath = null
-            currentPhotoBitmap = null
-            lastRawOcrText = ""
-            lastMetadataHints = null
+            val check = currentCheck
+            check.photoBitmap = null
+            check.existingPhotoPath = null
+            check.photoDirty = false
+            check.rawOcrText = ""
+            check.metadataHints = null
+            check.ocrNote = null
             binding.layoutPhotoPreview.visibility = View.GONE
             binding.btnApplyHints.visibility = View.GONE
+            binding.tvWvNote.visibility = View.GONE
         }
 
         binding.btnViewRawOcr.setOnClickListener {
-            showRawOcrDialog(lastRawOcrText, "Weight Sheet OCR Text")
+            showRawOcrDialog(currentCheck.rawOcrText, "${currentCheck.label} — OCR Text")
         }
 
         binding.btnApplyHints.setOnClickListener {
-            applyMetadataHints()
+            currentCheck.metadataHints?.let { showMetadataHintsDialog(it, "Apply detected sheet info?") }
         }
 
         binding.toggleWeightUnit.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
+            if (!isChecked || suppressingUnitToggle) return@addOnButtonCheckedListener
             val newUnit = if (checkedId == R.id.btnUnitG) "g" else "mg"
-            if (newUnit != weightUnit) {
-                weightUnit = newUnit
-                binding.tvWeightColHeader.text = "Weight ($weightUnit)"
+            if (newUnit != currentCheck.weightUnit) {
+                currentCheck.weightUnit = newUnit
+                binding.tvWeightColHeader.text = "Weight ($newUnit)"
                 recalculateAll()
             }
         }
@@ -315,19 +405,16 @@ class NewTestFragment : Fragment() {
         val friWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                recalculateAll()
-            }
+            override fun afterTextChanged(s: Editable?) { recalculateAll() }
         }
         binding.etFriInitial.addTextChangedListener(friWatcher)
         binding.etFriFinal.addTextChangedListener(friWatcher)
         binding.cbFriVisualOk.setOnCheckedChangeListener { _, _ -> recalculateAll() }
 
         binding.btnAddWeight.setOnClickListener {
-            weightStrings.add("")
+            currentCheck.weightStrings.add("")
             rebuildWeightRows()
             recalculateAll()
-            // Focus the newly added row
             val lastIdx = binding.containerWeightRows.childCount - 1
             if (lastIdx >= 0) {
                 binding.containerWeightRows.getChildAt(lastIdx)
@@ -336,21 +423,17 @@ class NewTestFragment : Fragment() {
             }
         }
 
-        binding.btnPasteWeights.setOnClickListener {
-            showPasteWeightsDialog()
-        }
-
-        binding.btnSampleWeights.setOnClickListener {
-            loadSampleData()
-        }
+        binding.btnPasteWeights.setOnClickListener { showPasteWeightsDialog() }
+        binding.btnSampleWeights.setOnClickListener { loadSampleData() }
 
         binding.btnClearWeights.setOnClickListener {
-            if (weightStrings.isEmpty()) return@setOnClickListener
+            val check = currentCheck
+            if (check.weightStrings.isEmpty()) return@setOnClickListener
             MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Clear all weights?")
-                .setMessage("Remove all ${weightStrings.size} tablet weight row(s) from this form?")
+                .setTitle("Clear weights in ${check.label}?")
+                .setMessage("Remove all ${check.weightStrings.size} tablet weight row(s) from this check?")
                 .setPositiveButton("Clear") { _, _ ->
-                    weightStrings.clear()
+                    check.weightStrings.clear()
                     rebuildWeightRows()
                     recalculateAll()
                 }
@@ -367,115 +450,343 @@ class NewTestFragment : Fragment() {
                 .show()
         }
 
-        binding.btnCancelEdit.setOnClickListener {
-            resetForm()
+        binding.btnCancelEdit.setOnClickListener { resetForm() }
+        binding.btnSaveRecord.setOnClickListener { saveRecord() }
+    }
+
+    private fun rebuildCheckChips() {
+        val group = binding.chipGroupWvChecks
+        group.setOnCheckedStateChangeListener(null)
+        group.removeAllViews()
+
+        weightChecks.forEachIndexed { idx, check ->
+            val chip = Chip(requireContext()).apply {
+                id = View.generateViewId()
+                isCheckable = true
+                isCheckedIconVisible = false
+                text = formatChipText(check)
+                isChecked = (idx == activeCheckIndex)
+                tag = idx
+            }
+            group.addView(chip)
         }
 
-        binding.btnSaveRecord.setOnClickListener {
-            saveRecord()
+        group.setOnCheckedStateChangeListener { g, checkedIds ->
+            val selectedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val chip = g.findViewById<Chip>(selectedId) ?: return@setOnCheckedStateChangeListener
+            val idx = chip.tag as? Int ?: return@setOnCheckedStateChangeListener
+            if (idx != activeCheckIndex && idx in weightChecks.indices) {
+                activeCheckIndex = idx
+                syncActiveCheckToUi(rebuildChips = false)
+                recalculateAll()
+            }
         }
     }
 
+    private fun refreshCheckChipLabels() {
+        val group = binding.chipGroupWvChecks
+        for (i in 0 until group.childCount) {
+            val chip = group.getChildAt(i) as? Chip ?: continue
+            val idx = chip.tag as? Int ?: continue
+            val check = weightChecks.getOrNull(idx) ?: continue
+            chip.text = formatChipText(check)
+        }
+    }
+
+    private fun formatChipText(check: EditableWeightCheck): String {
+        val valid = getWeightsInMgFor(check)
+        val res = UspCalculator.calculateWeightVariation(valid)
+        return if (res == null) {
+            check.label
+        } else {
+            val mark = if (res.status == QcStatus.PASS) "✓" else "✕"
+            "${check.label} (${res.count}) $mark"
+        }
+    }
+
+    private fun syncActiveCheckToUi(rebuildChips: Boolean) {
+        val check = currentCheck
+        if (rebuildChips) rebuildCheckChips() else refreshCheckChipLabels()
+
+        suppressingLabelWatcher = true
+        binding.etCheckLabel.setText(check.label)
+        suppressingLabelWatcher = false
+
+        binding.btnRemoveWvCheck.visibility = if (weightChecks.size > 1) View.VISIBLE else View.GONE
+
+        suppressingUnitToggle = true
+        binding.toggleWeightUnit.check(if (check.weightUnit == "g") R.id.btnUnitG else R.id.btnUnitMg)
+        suppressingUnitToggle = false
+        binding.tvWeightColHeader.text = "Weight (${check.weightUnit})"
+
+        binding.layoutOcrLoading.visibility = View.GONE
+        if (check.photoBitmap != null) {
+            binding.ivSheetPreview.setImageBitmap(check.photoBitmap)
+            binding.layoutPhotoPreview.visibility = View.VISIBLE
+            binding.tvOcrSummary.text = if (check.rawOcrText.isNotBlank()) {
+                val n = check.weightStrings.count { it.isNotBlank() }
+                "OCR done • $n row(s) (${check.weightUnit})"
+            } else {
+                "Saved weight sheet photo"
+            }
+            binding.btnApplyHints.visibility =
+                if (check.metadataHints?.let { hasAnyMetadataHint(it) } == true) View.VISIBLE else View.GONE
+        } else {
+            binding.layoutPhotoPreview.visibility = View.GONE
+            binding.btnApplyHints.visibility = View.GONE
+        }
+
+        if (!check.ocrNote.isNullOrBlank()) {
+            binding.tvWvNote.text = check.ocrNote
+            binding.tvWvNote.visibility = View.VISIBLE
+        } else {
+            binding.tvWvNote.visibility = View.GONE
+        }
+
+        rebuildWeightRows()
+    }
+
+    // ==================== OCR: WEIGHT SHEET ====================
+
     private fun processSelectedSheetPhoto(uri: Uri) {
-        currentPhotoUri = uri
+        val targetCheck = currentCheck
         binding.layoutOcrLoading.visibility = View.VISIBLE
         binding.layoutPhotoPreview.visibility = View.GONE
         binding.tvWvNote.visibility = View.GONE
 
-        val previewBmp = runCatching {
-            ImageUtils.decodeOrientedBitmap(requireContext(), uri, maxDimension = 1280)
-        }.getOrNull()
-        currentPhotoBitmap = previewBmp
-        if (previewBmp != null) {
-            binding.ivSheetPreview.setImageBitmap(previewBmp)
-        }
-
         SheetOcrParser.recognizeFromUri(
             context = requireContext(),
             uri = uri,
-            onSuccess = { result ->
+            onBitmapReady = { bmp ->
                 if (_binding == null) return@recognizeFromUri
-                binding.layoutOcrLoading.visibility = View.GONE
-                binding.layoutPhotoPreview.visibility = View.VISIBLE
-
-                lastRawOcrText = result.rawText
-                lastMetadataHints = result.metadataHints
-
-                val hasHints = hasAnyMetadataHint(result.metadataHints)
-                binding.btnApplyHints.visibility = if (hasHints) View.VISIBLE else View.GONE
-
-                // Update unit toggle if detected cleanly
-                if (result.detectedUnit == "g" && weightUnit != "g") {
-                    weightUnit = "g"
-                    binding.toggleWeightUnit.check(R.id.btnUnitG)
-                    binding.tvWeightColHeader.text = "Weight (g)"
-                } else if (result.detectedUnit == "mg" && weightUnit != "mg") {
-                    weightUnit = "mg"
-                    binding.toggleWeightUnit.check(R.id.btnUnitMg)
-                    binding.tvWeightColHeader.text = "Weight (mg)"
+                targetCheck.photoBitmap = bmp
+                targetCheck.photoDirty = bmp != null
+                if (bmp != null && targetCheck === currentCheck) {
+                    binding.ivSheetPreview.setImageBitmap(bmp)
                 }
-
-                val selected = result.candidates.filter { it.selected }
-                val skipped = result.candidates.filter { !it.selected }
-
-                if (selected.isEmpty()) {
-                    binding.tvOcrSummary.text = "No clear table weights detected"
-                    binding.tvWvNote.text =
-                        "Could not confidently find numeric weights. Tap 'View OCR Text' to inspect, or add rows manually / Paste List."
-                    binding.tvWvNote.visibility = View.VISIBLE
-                } else {
-                    binding.tvOcrSummary.text =
-                        "Read ${selected.size} weight(s) (${result.detectedUnit})" +
-                            if (skipped.isNotEmpty()) " • ${skipped.size} outlier skipped" else ""
-
-                    if (skipped.isNotEmpty()) {
-                        val skippedStr = skipped.joinToString(", ") { formatRawNumber(it.rawValue) }
-                        binding.tvWvNote.text =
-                            "Unchecked outlier value(s): $skippedStr. Tap '+ Add Row' to include if needed."
-                        binding.tvWvNote.visibility = View.VISIBLE
-                    }
-
-                    val parsedStrings = selected.map { formatRawNumber(it.rawValue) }
-                    if (weightStrings.any { it.isNotBlank() }) {
-                        MaterialAlertDialogBuilder(requireContext())
-                            .setTitle("${parsedStrings.size} weights detected")
-                            .setMessage("Do you want to replace the current weights or append the new ones?")
-                            .setPositiveButton("Replace") { _, _ ->
-                                weightStrings.clear()
-                                weightStrings.addAll(parsedStrings)
-                                rebuildWeightRows()
-                                recalculateAll()
-                            }
-                            .setNeutralButton("Append") { _, _ ->
-                                weightStrings.addAll(parsedStrings)
-                                rebuildWeightRows()
-                                recalculateAll()
-                            }
-                            .setNegativeButton("Cancel", null)
-                            .show()
-                    } else {
-                        weightStrings.clear()
-                        weightStrings.addAll(parsedStrings)
-                        rebuildWeightRows()
-                        recalculateAll()
-                    }
-
-                    if (hasHints) {
-                        Toast.makeText(
-                            requireContext(),
-                            "Batch info detected on sheet — tap 'Apply Sheet Info' to fill.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
+            },
+            onSuccess = { result, bmp ->
+                if (_binding == null) return@recognizeFromUri
+                if (bmp != null) {
+                    targetCheck.photoBitmap = bmp
+                    targetCheck.photoDirty = true
                 }
+                applySheetParseResult(targetCheck, result)
             },
             onError = { err ->
                 if (_binding == null) return@recognizeFromUri
                 binding.layoutOcrLoading.visibility = View.GONE
-                binding.tvWvNote.text = "OCR error: ${err.message ?: "Unable to read image."}"
-                binding.tvWvNote.visibility = View.VISIBLE
+                val msg = OcrEngine.formatError(err)
+                targetCheck.ocrNote = "Scan failed: $msg"
+                if (targetCheck === currentCheck) {
+                    if (targetCheck.photoBitmap != null) {
+                        binding.layoutPhotoPreview.visibility = View.VISIBLE
+                        binding.tvOcrSummary.text = "OCR failed — try ↻ Rotate or add rows"
+                    }
+                    binding.tvWvNote.text = targetCheck.ocrNote
+                    binding.tvWvNote.visibility = View.VISIBLE
+                }
             }
         )
+    }
+
+    private fun runSheetOcrOnBitmap(targetCheck: EditableWeightCheck, bmp: Bitmap) {
+        binding.layoutOcrLoading.visibility = View.VISIBLE
+        binding.tvWvNote.visibility = View.GONE
+        SheetOcrParser.recognizeFromBitmap(
+            bitmap = bmp,
+            onSuccess = { result ->
+                if (_binding == null) return@recognizeFromBitmap
+                applySheetParseResult(targetCheck, result)
+            },
+            onError = { err ->
+                if (_binding == null) return@recognizeFromBitmap
+                binding.layoutOcrLoading.visibility = View.GONE
+                val msg = "Scan failed: ${OcrEngine.formatError(err)}"
+                targetCheck.ocrNote = msg
+                if (targetCheck === currentCheck) {
+                    binding.tvWvNote.text = msg
+                    binding.tvWvNote.visibility = View.VISIBLE
+                }
+            }
+        )
+    }
+
+    private fun applySheetParseResult(targetCheck: EditableWeightCheck, result: SheetParseResult) {
+        targetCheck.rawOcrText = result.rawText
+        targetCheck.metadataHints = result.metadataHints
+
+        val selected = result.candidates.filter { it.selected }
+        val skipped = result.candidates.filter { !it.selected }
+
+        if (selected.isNotEmpty()) {
+            targetCheck.weightUnit = result.detectedUnit
+        }
+
+        targetCheck.ocrNote = when {
+            selected.isEmpty() && result.rawText.isBlank() ->
+                "No text detected. Try rotating (↻), brighter light, or closer crop — cursive handwriting may need manual entry."
+            selected.isEmpty() ->
+                "Text was read, but no clear weight table numbers matched. Tap 'View OCR Text' to inspect, or Paste List."
+            skipped.isNotEmpty() ->
+                "Unchecked outlier value(s): ${skipped.joinToString(", ") { formatRawNumber(it.rawValue) }}. Tap '+ Add Row' to include if needed."
+            else -> null
+        }
+
+        if (targetCheck !== currentCheck) {
+            // If user switched tabs during OCR, simply store extracted weights
+            if (selected.isNotEmpty()) {
+                targetCheck.weightStrings.clear()
+                targetCheck.weightStrings.addAll(selected.map { formatRawNumber(it.rawValue) })
+            }
+            refreshCheckChipLabels()
+            recalculateAll()
+            return
+        }
+
+        binding.layoutOcrLoading.visibility = View.GONE
+        binding.layoutPhotoPreview.visibility = if (targetCheck.photoBitmap != null) View.VISIBLE else View.GONE
+        binding.btnApplyHints.visibility = if (hasAnyMetadataHint(result.metadataHints)) View.VISIBLE else View.GONE
+
+        suppressingUnitToggle = true
+        binding.toggleWeightUnit.check(if (targetCheck.weightUnit == "g") R.id.btnUnitG else R.id.btnUnitMg)
+        suppressingUnitToggle = false
+        binding.tvWeightColHeader.text = "Weight (${targetCheck.weightUnit})"
+
+        if (selected.isEmpty()) {
+            binding.tvOcrSummary.text = "No clear table weights detected"
+            binding.tvWvNote.text = targetCheck.ocrNote
+            binding.tvWvNote.visibility = View.VISIBLE
+            return
+        }
+
+        binding.tvOcrSummary.text = "Read ${selected.size} weight(s) (${result.detectedUnit})" +
+            if (skipped.isNotEmpty()) " • ${skipped.size} outlier skipped" else ""
+
+        if (targetCheck.ocrNote != null) {
+            binding.tvWvNote.text = targetCheck.ocrNote
+            binding.tvWvNote.visibility = View.VISIBLE
+        } else {
+            binding.tvWvNote.visibility = View.GONE
+        }
+
+        val parsedStrings = selected.map { formatRawNumber(it.rawValue) }
+        if (targetCheck.weightStrings.any { it.isNotBlank() }) {
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("${parsedStrings.size} weights detected")
+                .setMessage("Replace the weights in ${targetCheck.label} or append the new ones?")
+                .setPositiveButton("Replace") { _, _ ->
+                    targetCheck.weightStrings.clear()
+                    targetCheck.weightStrings.addAll(parsedStrings)
+                    rebuildWeightRows()
+                    recalculateAll()
+                }
+                .setNeutralButton("Append") { _, _ ->
+                    targetCheck.weightStrings.addAll(parsedStrings)
+                    rebuildWeightRows()
+                    recalculateAll()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        } else {
+            targetCheck.weightStrings.clear()
+            targetCheck.weightStrings.addAll(parsedStrings)
+            rebuildWeightRows()
+            recalculateAll()
+        }
+
+        if (hasAnyMetadataHint(result.metadataHints)) {
+            Toast.makeText(
+                requireContext(),
+                "Batch info detected on sheet — tap 'Apply Sheet Info' to fill.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    // ==================== OCR: INDENT / BMR / LABEL ====================
+
+    private fun processDocPhoto(uri: Uri) {
+        binding.layoutDocOcrLoading.visibility = View.VISIBLE
+        binding.layoutDocPhotoPreview.visibility = View.GONE
+        binding.btnDocReviewApply.visibility = View.GONE
+
+        BatchDocOcrParser.recognizeFromUri(
+            context = requireContext(),
+            uri = uri,
+            onBitmapReady = { bmp ->
+                if (_binding == null) return@recognizeFromUri
+                docPhotoBitmap = bmp
+                if (bmp != null) binding.ivDocPreview.setImageBitmap(bmp)
+            },
+            onSuccess = { result, bmp ->
+                if (_binding == null) return@recognizeFromUri
+                if (bmp != null) docPhotoBitmap = bmp
+                applyDocParseResult(result)
+            },
+            onError = { err ->
+                if (_binding == null) return@recognizeFromUri
+                binding.layoutDocOcrLoading.visibility = View.GONE
+                val msg = OcrEngine.formatError(err)
+                if (docPhotoBitmap != null) {
+                    binding.layoutDocPhotoPreview.visibility = View.VISIBLE
+                    binding.tvDocOcrSummary.text = "OCR failed — try ↻ Rotate"
+                }
+                Toast.makeText(requireContext(), "Label/BMR scan failed: $msg", Toast.LENGTH_LONG).show()
+            }
+        )
+    }
+
+    private fun runDocOcrOnBitmap(bmp: Bitmap) {
+        binding.layoutDocOcrLoading.visibility = View.VISIBLE
+        BatchDocOcrParser.recognizeFromBitmap(
+            bitmap = bmp,
+            onSuccess = { result ->
+                if (_binding == null) return@recognizeFromBitmap
+                applyDocParseResult(result)
+            },
+            onError = { err ->
+                if (_binding == null) return@recognizeFromBitmap
+                binding.layoutDocOcrLoading.visibility = View.GONE
+                Toast.makeText(
+                    requireContext(),
+                    "Label/BMR scan failed: ${OcrEngine.formatError(err)}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        )
+    }
+
+    private fun applyDocParseResult(result: BatchDocParseResult) {
+        binding.layoutDocOcrLoading.visibility = View.GONE
+        binding.layoutDocPhotoPreview.visibility = if (docPhotoBitmap != null) View.VISIBLE else View.GONE
+
+        lastDocRawOcrText = result.rawText
+        lastDocHints = result.hints
+
+        if (hasAnyMetadataHint(result.hints)) {
+            val count = result.detectedCount
+            binding.tvDocOcrSummary.text = if (count > 0) {
+                "Detected $count batch field(s)"
+            } else {
+                "Detected test parameters"
+            }
+            binding.btnDocReviewApply.visibility = View.VISIBLE
+            showMetadataHintsDialog(result.hints, "Detected Indent / BMR / Label Info")
+        } else {
+            binding.tvDocOcrSummary.text = if (result.rawText.isBlank()) {
+                "No text detected — try ↻ Rotate / brighter photo"
+            } else {
+                "No batch fields matched — tap Raw OCR"
+            }
+            binding.btnDocReviewApply.visibility = View.GONE
+            Toast.makeText(
+                requireContext(),
+                if (result.rawText.isBlank()) "No text found. Try rotating (↻) or sharper lighting."
+                else "Could not auto-match fields. Tap 'Raw OCR' to inspect detected text.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun hasAnyMetadataHint(h: ParsedMetadataHints): Boolean {
@@ -484,71 +795,12 @@ class NewTestFragment : Fragment() {
             !h.batchSize.isNullOrBlank() ||
             !h.mfgDate.isNullOrBlank() ||
             !h.expDate.isNullOrBlank() ||
+            h.targetAvgWeightMg != null ||
             h.friabilityW1 != null ||
             h.friabilityW2 != null ||
             !h.dt.isNullOrBlank() ||
             !h.hardness.isNullOrBlank() ||
             !h.thickness.isNullOrBlank()
-    }
-
-    private fun processDocPhoto(uri: Uri) {
-        binding.layoutDocOcrLoading.visibility = View.VISIBLE
-        binding.layoutDocPhotoPreview.visibility = View.GONE
-        binding.btnDocReviewApply.visibility = View.GONE
-
-        val previewBmp = runCatching {
-            ImageUtils.decodeOrientedBitmap(requireContext(), uri, maxDimension = 1280)
-        }.getOrNull()
-        docPhotoBitmap = previewBmp
-        if (previewBmp != null) {
-            binding.ivDocPreview.setImageBitmap(previewBmp)
-        }
-
-        BatchDocOcrParser.recognizeFromUri(
-            context = requireContext(),
-            uri = uri,
-            onSuccess = { result ->
-                if (_binding == null) return@recognizeFromUri
-                binding.layoutDocOcrLoading.visibility = View.GONE
-                binding.layoutDocPhotoPreview.visibility = View.VISIBLE
-
-                lastDocRawOcrText = result.rawText
-                lastDocHints = result.hints
-
-                if (hasAnyMetadataHint(result.hints)) {
-                    val count = result.detectedCount
-                    binding.tvDocOcrSummary.text = if (count > 0) {
-                        "Detected $count batch field(s)"
-                    } else {
-                        "Detected test parameters"
-                    }
-                    binding.btnDocReviewApply.visibility = View.VISIBLE
-                    showMetadataHintsDialog(result.hints, "Detected Indent / BMR / Label Info")
-                } else {
-                    binding.tvDocOcrSummary.text = "No batch fields matched — tap Raw OCR"
-                    binding.btnDocReviewApply.visibility = View.GONE
-                    Toast.makeText(
-                        requireContext(),
-                        "Could not auto-match fields. Tap 'Raw OCR' to inspect detected text.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            },
-            onError = { err ->
-                if (_binding == null) return@recognizeFromUri
-                binding.layoutDocOcrLoading.visibility = View.GONE
-                Toast.makeText(
-                    requireContext(),
-                    "Label/BMR OCR error: ${err.message ?: "Unable to read image."}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        )
-    }
-
-    private fun applyMetadataHints() {
-        val h = lastMetadataHints ?: return
-        showMetadataHintsDialog(h, "Apply detected sheet info?")
     }
 
     private fun showMetadataHintsDialog(h: ParsedMetadataHints, title: String) {
@@ -558,6 +810,10 @@ class NewTestFragment : Fragment() {
         h.batchSize?.let { v -> entries.add(Triple("Batch Size", v) { binding.etBatchSize.setText(v) }) }
         h.mfgDate?.let { v -> entries.add(Triple("MFG Date", v) { binding.etMfgDate.setText(v) }) }
         h.expDate?.let { v -> entries.add(Triple("EXP Date", v) { binding.etExpDate.setText(v) }) }
+        h.targetAvgWeightMg?.let { v ->
+            val fmt = formatRawNumber(v)
+            entries.add(Triple("Avg. Weight (BMR/Label)", "$fmt mg") { binding.etTargetAvgWt.setText(fmt) })
+        }
         h.friabilityW1?.let { v ->
             val fmt = formatRawNumber(v)
             entries.add(Triple("Friability W1", fmt) { binding.etFriInitial.setText(fmt) })
@@ -600,7 +856,7 @@ class NewTestFragment : Fragment() {
                 }
             }
             .setNeutralButton("Raw OCR") { _, _ ->
-                val text = if (h === lastDocHints) lastDocRawOcrText else lastRawOcrText
+                val text = if (h === lastDocHints) lastDocRawOcrText else currentCheck.rawOcrText
                 showRawOcrDialog(text, "Raw OCR Text (On-Device)")
             }
             .setNegativeButton("Cancel", null)
@@ -625,6 +881,7 @@ class NewTestFragment : Fragment() {
     }
 
     private fun showPasteWeightsDialog() {
+        val check = currentCheck
         val input = EditText(requireContext()).apply {
             hint = "Paste numbers separated by space, comma, or new line\ne.g. 502.4, 498.8, 501.2 ..."
             minLines = 5
@@ -632,7 +889,7 @@ class NewTestFragment : Fragment() {
             setPadding(36, 28, 36, 28)
         }
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Paste Tablet Weights ($weightUnit)")
+            .setTitle("Paste Weights — ${check.label} (${check.weightUnit})")
             .setView(input)
             .setPositiveButton("Load") { _, _ ->
                 val raw = input.text?.toString().orEmpty()
@@ -645,8 +902,8 @@ class NewTestFragment : Fragment() {
                 if (numbers.isEmpty()) {
                     Toast.makeText(requireContext(), "No valid weights found.", Toast.LENGTH_SHORT).show()
                 } else {
-                    weightStrings.clear()
-                    weightStrings.addAll(numbers)
+                    check.weightStrings.clear()
+                    check.weightStrings.addAll(numbers)
                     rebuildWeightRows()
                     recalculateAll()
                 }
@@ -656,26 +913,25 @@ class NewTestFragment : Fragment() {
     }
 
     private fun loadSampleData() {
+        val check = currentCheck
         val sample = listOf(
             "501.4", "498.2", "503.6", "496.9", "500.5",
             "502.1", "497.8", "504.3", "499.1", "501.7",
             "495.8", "503.2", "500.9", "498.6", "502.5",
             "499.4", "501.0", "504.8", "497.3", "500.2"
         )
-        weightUnit = "mg"
+        check.weightUnit = "mg"
+        suppressingUnitToggle = true
         binding.toggleWeightUnit.check(R.id.btnUnitMg)
+        suppressingUnitToggle = false
         binding.tvWeightColHeader.text = "Weight (mg)"
-        weightStrings.clear()
-        weightStrings.addAll(sample)
-        if (binding.etProductName.text.isNullOrBlank()) {
-            binding.etProductName.setText("Paracetamol 500 mg (Sample)")
-        }
-        if (binding.etBatchNo.text.isNullOrBlank()) {
-            binding.etBatchNo.setText("SAMPLE-001")
-        }
-        if (binding.etBatchSize.text.isNullOrBlank()) {
-            binding.etBatchSize.setText("100,000 tabs")
-        }
+        check.weightStrings.clear()
+        check.weightStrings.addAll(sample)
+
+        if (binding.etProductName.text.isNullOrBlank()) binding.etProductName.setText("Paracetamol 500 mg (Sample)")
+        if (binding.etBatchNo.text.isNullOrBlank()) binding.etBatchNo.setText("SAMPLE-001")
+        if (binding.etBatchSize.text.isNullOrBlank()) binding.etBatchSize.setText("1,00,000 Tablets")
+        if (binding.etTargetAvgWt.text.isNullOrBlank()) binding.etTargetAvgWt.setText("500.0")
         if (binding.etFriInitial.text.isNullOrBlank() && binding.etFriFinal.text.isNullOrBlank()) {
             friUnit = "g"
             binding.toggleFriUnit.check(R.id.btnFriUnitG)
@@ -691,16 +947,17 @@ class NewTestFragment : Fragment() {
     }
 
     private fun rebuildWeightRows() {
+        val check = currentCheck
         val container = binding.containerWeightRows
         container.removeAllViews()
         rowDevViews.clear()
 
-        val hasRows = weightStrings.isNotEmpty()
+        val hasRows = check.weightStrings.isNotEmpty()
         binding.layoutWeightsHeader.visibility = if (hasRows) View.VISIBLE else View.GONE
         binding.tvWeightsEmpty.visibility = if (hasRows) View.GONE else View.VISIBLE
 
         val inflater = LayoutInflater.from(requireContext())
-        weightStrings.forEachIndexed { index, value ->
+        check.weightStrings.forEachIndexed { index, value ->
             val row = inflater.inflate(R.layout.item_weight_row, container, false)
             val tvIdx = row.findViewById<TextView>(R.id.tvRowIndex)
             val etW = row.findViewById<EditText>(R.id.etRowWeight)
@@ -709,15 +966,15 @@ class NewTestFragment : Fragment() {
 
             tvIdx.text = String.format(Locale.US, "%02d", index + 1)
             etW.setText(value)
-            etW.hint = "wt ($weightUnit)"
+            etW.hint = "wt (${check.weightUnit})"
 
             etW.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
                     val currentPos = container.indexOfChild(row)
-                    if (currentPos in weightStrings.indices) {
-                        weightStrings[currentPos] = s?.toString().orEmpty()
+                    if (currentPos in currentCheck.weightStrings.indices) {
+                        currentCheck.weightStrings[currentPos] = s?.toString().orEmpty()
                         recalculateAll()
                     }
                 }
@@ -725,8 +982,8 @@ class NewTestFragment : Fragment() {
 
             btnDel.setOnClickListener {
                 val currentPos = container.indexOfChild(row)
-                if (currentPos in weightStrings.indices) {
-                    weightStrings.removeAt(currentPos)
+                if (currentPos in currentCheck.weightStrings.indices) {
+                    currentCheck.weightStrings.removeAt(currentPos)
                     rebuildWeightRows()
                     recalculateAll()
                 }
@@ -737,50 +994,56 @@ class NewTestFragment : Fragment() {
         }
     }
 
-    private fun getWeightsInMg(): List<Double> {
-        val factor = if (weightUnit == "g") 1000.0 else 1.0
-        return weightStrings.mapNotNull { it.trim().toDoubleOrNull() }
+    private fun getWeightsInMgFor(check: EditableWeightCheck): List<Double> {
+        val factor = if (check.weightUnit == "g") 1000.0 else 1.0
+        return check.weightStrings.mapNotNull { it.trim().toDoubleOrNull() }
             .filter { it.isFinite() && it > 0.0 }
             .map { it * factor }
     }
 
     private fun recalculateAll() {
         val b = _binding ?: return
-        val factor = if (weightUnit == "g") 1000.0 else 1.0
-        val parsedPerRow = weightStrings.map {
+        val check = currentCheck
+        val targetAvgMg = b.etTargetAvgWt.text?.toString()?.trim()?.toDoubleOrNull()
+
+        // Active check stats
+        val factor = if (check.weightUnit == "g") 1000.0 else 1.0
+        val parsedPerRow = check.weightStrings.map {
             val v = it.trim().toDoubleOrNull()
             if (v != null && v.isFinite() && v > 0.0) v * factor else null
         }
-        val validMg = parsedPerRow.filterNotNull()
-        val wv = UspCalculator.calculateWeightVariation(validMg)
+        val activeWv = UspCalculator.calculateWeightVariation(parsedPerRow.filterNotNull())
 
-        if (wv != null) {
+        if (activeWv != null) {
             b.layoutWvStats.visibility = View.VISIBLE
-            b.tvStatAvg.text = "${UspCalculator.formatDecimal(wv.avgWeightMg, 2)} mg (${wv.count})"
-            b.tvStatLimit.text = UspCalculator.formatLimit(wv.uspLimitPercent)
+            b.tvStatAvg.text = "${UspCalculator.formatDecimal(activeWv.avgWeightMg, 2)} mg (${activeWv.count})"
+            b.tvStatLimit.text = UspCalculator.formatLimit(activeWv.uspLimitPercent)
+            b.tvStatTotalWt.text = "Total Weight: ${UspCalculator.formatTotalWeight(activeWv.totalWeightMg)}"
+
+            val targetDiff = UspCalculator.targetDiffPercent(activeWv.avgWeightMg, targetAvgMg)
+            if (targetDiff != null && targetAvgMg != null) {
+                b.tvStatTargetDiff.visibility = View.VISIBLE
+                b.tvStatTargetDiff.text =
+                    "vs BMR/Label (${UspCalculator.formatDecimal(targetAvgMg, 2)} mg): ${UspCalculator.formatSignedPercent(targetDiff, 2)}"
+            } else {
+                b.tvStatTargetDiff.visibility = View.GONE
+            }
+
             b.tvStatMinMax.text =
-                "${UspCalculator.formatDecimal(wv.minWeightMg, 2)} / ${UspCalculator.formatDecimal(wv.maxWeightMg, 2)}"
+                "${UspCalculator.formatDecimal(activeWv.minWeightMg, 2)} / ${UspCalculator.formatDecimal(activeWv.maxWeightMg, 2)}"
             b.tvStatSdRsd.text =
-                "${UspCalculator.formatDecimal(wv.stdDevMg, 2)} mg / ${UspCalculator.formatDecimal(wv.rsdPercent, 2)}%"
+                "${UspCalculator.formatDecimal(activeWv.stdDevMg, 2)} mg / ${UspCalculator.formatDecimal(activeWv.rsdPercent, 2)}%"
             b.tvStatVarRange.text =
-                "${UspCalculator.formatSignedPercent(wv.maxNegDevPercent, 2)} to ${UspCalculator.formatSignedPercent(wv.maxPosDevPercent, 2)}"
+                "${UspCalculator.formatSignedPercent(activeWv.maxNegDevPercent, 2)} to ${UspCalculator.formatSignedPercent(activeWv.maxPosDevPercent, 2)}"
             b.tvStatExceed.text =
-                ">1×: ${wv.exceeding1xCount}   •   >2×: ${wv.exceeding2xCount}"
+                ">1×: ${activeWv.exceeding1xCount}   •   >2×: ${activeWv.exceeding2xCount}"
 
-            UiHelpers.applyStatusPill(b.tvWvStatusBadge, wv.status)
-            b.tvLiveAvgWt.text = "${UspCalculator.formatDecimal(wv.avgWeightMg, 1)} mg"
-            b.tvLiveMaxVar.text = "${UspCalculator.formatDecimal(wv.maxAbsDevPercent, 2)}%"
+            UiHelpers.applyStatusPill(b.tvWvStatusBadge, activeWv.status)
 
-            // Update USP <1216> sample weight guidance based on avg weight
-            b.tvFriSampleHint.text =
-                UspCalculator.recommendedFriabilitySampleNote(wv.avgWeightMg)
-                    ?: "Limit: NMT 1.0% weight loss after 100 revolutions (25 rpm, 4 min)."
-
-            // Update each row's deviation pill in place (never stealing EditText focus!)
             var validIdx = 0
             rowDevViews.forEachIndexed { rowIdx, tvDev ->
-                if (parsedPerRow.getOrNull(rowIdx) != null && validIdx < wv.items.size) {
-                    val item = wv.items[validIdx]
+                if (parsedPerRow.getOrNull(rowIdx) != null && validIdx < activeWv.items.size) {
+                    val item = activeWv.items[validIdx]
                     UiHelpers.applyDeviationPill(
                         tvDev,
                         item.level,
@@ -792,21 +1055,53 @@ class NewTestFragment : Fragment() {
                 }
             }
 
-            if (wv.sampleNote != null && b.layoutPhotoPreview.visibility == View.GONE) {
-                b.tvWvNote.text = wv.sampleNote
+            if (activeWv.sampleNote != null && b.layoutPhotoPreview.visibility == View.GONE && check.ocrNote == null) {
+                b.tvWvNote.text = activeWv.sampleNote
                 b.tvWvNote.visibility = View.VISIBLE
-            } else if (wv.sampleNote == null && b.tvWvNote.text.toString().startsWith("Note:")) {
+            } else if (activeWv.sampleNote == null && check.ocrNote == null && b.tvWvNote.text.toString().startsWith("Note:")) {
                 b.tvWvNote.visibility = View.GONE
             }
         } else {
             b.layoutWvStats.visibility = View.GONE
+            b.tvStatTargetDiff.visibility = View.GONE
             UiHelpers.applyStatusPill(b.tvWvStatusBadge, QcStatus.NA, "N/A")
-            b.tvLiveAvgWt.text = "—"
-            b.tvLiveMaxVar.text = "—"
-            b.tvFriSampleHint.text =
-                "Limit: NMT 1.0% weight loss after 100 revolutions (25 rpm, 4 min)."
             rowDevViews.forEach { UiHelpers.applyStatusPill(it, QcStatus.NA, "—") }
         }
+
+        // Combined summary across ALL populated checks in this batch
+        val allResults = weightChecks.mapNotNull { UspCalculator.calculateWeightVariation(getWeightsInMgFor(it)) }
+        val combined = UspCalculator.summarizeBatchChecks(allResults)
+
+        if (combined != null && combined.checkCount > 1) {
+            b.tvCombinedWvSummary.visibility = View.VISIBLE
+            b.tvCombinedWvSummary.text =
+                "Combined (${combined.checkCount} checks • ${combined.totalTablets} tabs) — " +
+                    "Total: ${UspCalculator.formatTotalWeight(combined.combinedTotalWeightMg)} • " +
+                    "Avg: ${UspCalculator.formatDecimal(combined.combinedAvgWeightMg, 2)} mg • " +
+                    "Worst |Var|: ${UspCalculator.formatDecimal(combined.worstMaxAbsDevPercent, 2)}% • " +
+                    combined.overallStatus.label
+        } else {
+            b.tvCombinedWvSummary.visibility = View.GONE
+        }
+
+        if (combined != null) {
+            b.tvLiveAvgWt.text = "${UspCalculator.formatDecimal(combined.combinedAvgWeightMg, 1)} mg"
+            b.tvLiveMaxVar.text = "${UspCalculator.formatDecimal(combined.worstMaxAbsDevPercent, 2)}%"
+            b.tvLiveTotalWt.text =
+                "Total Tablet Weight: ${UspCalculator.formatTotalWeight(combined.combinedTotalWeightMg)}" +
+                    if (combined.checkCount > 1) " (${combined.checkCount} checks)" else ""
+            b.tvFriSampleHint.text =
+                UspCalculator.recommendedFriabilitySampleNote(combined.combinedAvgWeightMg)
+                    ?: "Limit: NMT 1.0% weight loss after 100 revolutions (25 rpm, 4 min)."
+        } else {
+            b.tvLiveAvgWt.text = "—"
+            b.tvLiveMaxVar.text = "—"
+            b.tvLiveTotalWt.text = "Total Tablet Weight: —"
+            b.tvFriSampleHint.text =
+                "Limit: NMT 1.0% weight loss after 100 revolutions (25 rpm, 4 min)."
+        }
+
+        refreshCheckChipLabels()
 
         // Friability
         val w1 = b.etFriInitial.text?.toString()?.trim()?.toDoubleOrNull()
@@ -828,7 +1123,7 @@ class NewTestFragment : Fragment() {
 
         // Overall
         val overall = UspCalculator.computeOverallStatus(
-            wv?.status ?: QcStatus.NA,
+            combined?.overallStatus ?: QcStatus.NA,
             fri?.status ?: QcStatus.NA
         )
         UiHelpers.applyStatusPill(
@@ -849,27 +1144,46 @@ class NewTestFragment : Fragment() {
         } else {
             binding.tilProductName.error = null
         }
-
         if (batchNo.isBlank()) {
             binding.tilBatchNo.error = "Batch no. is required"
             valid = false
         } else {
             binding.tilBatchNo.error = null
         }
-
         if (!valid) {
             binding.scrollView.smoothScrollTo(0, 0)
             return
         }
 
-        val weightsMg = getWeightsInMg()
-        val wv = UspCalculator.calculateWeightVariation(weightsMg)
+        // Persist photos for checks that have new bitmaps
+        val savedSessions = weightChecks.mapNotNull { check ->
+            val ws = getWeightsInMgFor(check)
+            if (ws.isEmpty()) return@mapNotNull null
+            val savedPath = if (check.photoDirty && check.photoBitmap != null) {
+                ImageUtils.saveBitmapOfflineCopy(requireContext(), check.photoBitmap!!) ?: check.existingPhotoPath
+            } else {
+                check.existingPhotoPath
+            }
+            WeightCheckSession(
+                id = check.id,
+                label = check.label.ifBlank { "Check" },
+                weightUnit = check.weightUnit,
+                weightsMg = ws,
+                photoPath = savedPath,
+                recordedAt = System.currentTimeMillis()
+            )
+        }
+
+        val sessionResults = savedSessions.mapNotNull { UspCalculator.calculateWeightVariation(it.weightsMg) }
+        val combined = UspCalculator.summarizeBatchChecks(sessionResults)
+        val allWeightsMg = savedSessions.flatMap { it.weightsMg }
+        val aggregateWv = if (savedSessions.size == 1) sessionResults.firstOrNull() else UspCalculator.calculateWeightVariation(allWeightsMg)
 
         val w1 = binding.etFriInitial.text?.toString()?.trim()?.toDoubleOrNull()
         val w2 = binding.etFriFinal.text?.toString()?.trim()?.toDoubleOrNull()
         val fri = UspCalculator.calculateFriability(w1, w2, friUnit, binding.cbFriVisualOk.isChecked)
 
-        if (wv == null && fri == null &&
+        if (savedSessions.isEmpty() && fri == null &&
             binding.etDt.text.isNullOrBlank() &&
             binding.etHardness.text.isNullOrBlank() &&
             binding.etThickness.text.isNullOrBlank()
@@ -882,16 +1196,12 @@ class NewTestFragment : Fragment() {
             return
         }
 
-        // Persist offline photo copy if newly picked
-        val savedPhotoPath = if (currentPhotoUri != null) {
-            ImageUtils.saveOfflineCopy(requireContext(), currentPhotoUri!!) ?: existingPhotoPath
-        } else {
-            existingPhotoPath
-        }
-
-        val wvStatus = wv?.status ?: QcStatus.NA
+        val wvStatus = combined?.overallStatus ?: QcStatus.NA
         val friStatus = fri?.status ?: QcStatus.NA
         val overall = UspCalculator.computeOverallStatus(wvStatus, friStatus)
+
+        val primaryPhoto = savedSessions.firstOrNull { !it.photoPath.isNullOrBlank() }?.photoPath
+        val targetAvgWt = binding.etTargetAvgWt.text?.toString()?.trim()?.toDoubleOrNull()
 
         val record = BatchRecord(
             id = editingRecordId,
@@ -900,25 +1210,28 @@ class NewTestFragment : Fragment() {
             batchSize = binding.etBatchSize.text?.toString()?.trim().orEmpty(),
             mfgDate = BatchDocOcrParser.normalizeDate(binding.etMfgDate.text?.toString().orEmpty()),
             expDate = BatchDocOcrParser.normalizeDate(binding.etExpDate.text?.toString().orEmpty()),
+            targetAvgWeightMg = targetAvgWt,
             disintegrationTime = binding.etDt.text?.toString()?.trim().orEmpty(),
             dtUnit = binding.actDtUnit.text?.toString()?.ifBlank { "min" } ?: "min",
             hardness = binding.etHardness.text?.toString()?.trim().orEmpty(),
             hardnessUnit = binding.actHardnessUnit.text?.toString()?.ifBlank { "N" } ?: "N",
             thickness = binding.etThickness.text?.toString()?.trim().orEmpty(),
             thicknessUnit = binding.actThicknessUnit.text?.toString()?.ifBlank { "mm" } ?: "mm",
-            weightsMg = weightsMg,
-            weightUnit = weightUnit,
-            avgWeightMg = wv?.avgWeightMg,
-            minWeightMg = wv?.minWeightMg,
-            maxWeightMg = wv?.maxWeightMg,
-            stdDevMg = wv?.stdDevMg,
-            rsdPercent = wv?.rsdPercent,
-            maxPosDevPercent = wv?.maxPosDevPercent,
-            maxNegDevPercent = wv?.maxNegDevPercent,
-            maxAbsDevPercent = wv?.maxAbsDevPercent,
-            uspLimitPercent = wv?.uspLimitPercent,
-            exceeding1xCount = wv?.exceeding1xCount ?: 0,
-            exceeding2xCount = wv?.exceeding2xCount ?: 0,
+            weightsMg = allWeightsMg,
+            weightUnit = savedSessions.firstOrNull()?.weightUnit ?: currentCheck.weightUnit,
+            weightChecks = savedSessions,
+            totalWeightMg = combined?.combinedTotalWeightMg,
+            avgWeightMg = combined?.combinedAvgWeightMg,
+            minWeightMg = aggregateWv?.minWeightMg,
+            maxWeightMg = aggregateWv?.maxWeightMg,
+            stdDevMg = aggregateWv?.stdDevMg,
+            rsdPercent = aggregateWv?.rsdPercent,
+            maxPosDevPercent = aggregateWv?.maxPosDevPercent,
+            maxNegDevPercent = aggregateWv?.maxNegDevPercent,
+            maxAbsDevPercent = combined?.worstMaxAbsDevPercent,
+            uspLimitPercent = aggregateWv?.uspLimitPercent,
+            exceeding1xCount = combined?.totalExceeding1x ?: 0,
+            exceeding2xCount = combined?.totalExceeding2x ?: 0,
             weightVarStatus = wvStatus,
             friabilityInitial = fri?.initialWeight,
             friabilityFinal = fri?.finalWeight,
@@ -929,7 +1242,7 @@ class NewTestFragment : Fragment() {
                 .ifBlank { "100 rev @ 25 rpm" },
             friabilityStatus = friStatus,
             overallStatus = overall,
-            photoPath = savedPhotoPath,
+            photoPath = primaryPhoto,
             remarks = binding.etRemarks.text?.toString()?.trim().orEmpty(),
             createdAt = if (editingRecordId > 0L) editingCreatedAt else System.currentTimeMillis()
         )
@@ -960,6 +1273,7 @@ class NewTestFragment : Fragment() {
         binding.etBatchSize.setText(record.batchSize)
         binding.etMfgDate.setText(record.mfgDate)
         binding.etExpDate.setText(record.expDate)
+        binding.etTargetAvgWt.setText(record.targetAvgWeightMg?.let { formatRawNumber(it) }.orEmpty())
         binding.etDt.setText(record.disintegrationTime)
         binding.actDtUnit.setText(record.dtUnit, false)
         binding.etHardness.setText(record.hardness)
@@ -968,16 +1282,34 @@ class NewTestFragment : Fragment() {
         binding.actThicknessUnit.setText(record.thicknessUnit, false)
         binding.etRemarks.setText(record.remarks)
 
-        weightUnit = record.weightUnit
-        binding.toggleWeightUnit.check(if (weightUnit == "g") R.id.btnUnitG else R.id.btnUnitMg)
-        binding.tvWeightColHeader.text = "Weight ($weightUnit)"
-
-        val factor = if (weightUnit == "g") 1000.0 else 1.0
-        weightStrings.clear()
-        record.weightsMg.forEach { mg ->
-            weightStrings.add(formatRawNumber(mg / factor))
+        weightChecks.clear()
+        val sessions = record.weightChecks.ifEmpty {
+            if (record.weightsMg.isNotEmpty()) {
+                listOf(WeightCheckSession(label = defaultLabelFor(0), weightUnit = record.weightUnit, weightsMg = record.weightsMg, photoPath = record.photoPath))
+            } else {
+                emptyList()
+            }
         }
-        rebuildWeightRows()
+        if (sessions.isNotEmpty()) {
+            sessions.forEach { s ->
+                val factor = if (s.weightUnit == "g") 1000.0 else 1.0
+                val bmp = s.photoPath?.takeIf { File(it).exists() }?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() }
+                weightChecks.add(
+                    EditableWeightCheck(
+                        id = s.id,
+                        label = s.label,
+                        weightUnit = s.weightUnit,
+                        weightStrings = s.weightsMg.map { formatRawNumber(it / factor) }.toMutableList(),
+                        photoBitmap = bmp,
+                        existingPhotoPath = s.photoPath,
+                        photoDirty = false
+                    )
+                )
+            }
+        } else {
+            weightChecks.add(EditableWeightCheck(label = defaultLabelFor(0)))
+        }
+        activeCheckIndex = 0
 
         friUnit = record.friabilityUnit
         binding.toggleFriUnit.check(if (friUnit == "mg") R.id.btnFriUnitMg else R.id.btnFriUnitG)
@@ -986,22 +1318,7 @@ class NewTestFragment : Fragment() {
         binding.etFriRev.setText(record.friabilityRevolutions)
         binding.cbFriVisualOk.isChecked = record.friabilityVisualOk
 
-        currentPhotoUri = null
-        existingPhotoPath = record.photoPath
-        if (!record.photoPath.isNullOrBlank() && File(record.photoPath).exists()) {
-            val bmp = BitmapFactory.decodeFile(record.photoPath)
-            currentPhotoBitmap = bmp
-            if (bmp != null) {
-                binding.ivSheetPreview.setImageBitmap(bmp)
-                binding.tvOcrSummary.text = "Saved weight sheet photo"
-                binding.btnApplyHints.visibility = View.GONE
-                binding.layoutPhotoPreview.visibility = View.VISIBLE
-            }
-        } else {
-            currentPhotoBitmap = null
-            binding.layoutPhotoPreview.visibility = View.GONE
-        }
-
+        syncActiveCheckToUi(rebuildChips = true)
         recalculateAll()
         binding.scrollView.smoothScrollTo(0, 0)
     }
@@ -1019,6 +1336,7 @@ class NewTestFragment : Fragment() {
         binding.etBatchSize.setText("")
         binding.etMfgDate.setText("")
         binding.etExpDate.setText("")
+        binding.etTargetAvgWt.setText("")
         binding.etDt.setText("")
         binding.actDtUnit.setText("min", false)
         binding.etHardness.setText("")
@@ -1031,9 +1349,6 @@ class NewTestFragment : Fragment() {
         binding.cbFriVisualOk.isChecked = true
         binding.etRemarks.setText("")
 
-        weightStrings.clear()
-        rebuildWeightRows()
-
         docPhotoBitmap = null
         lastDocRawOcrText = ""
         lastDocHints = null
@@ -1041,16 +1356,10 @@ class NewTestFragment : Fragment() {
         binding.layoutDocOcrLoading.visibility = View.GONE
         binding.btnDocReviewApply.visibility = View.GONE
 
-        currentPhotoUri = null
-        existingPhotoPath = null
-        currentPhotoBitmap = null
-        lastRawOcrText = ""
-        lastMetadataHints = null
-        binding.layoutPhotoPreview.visibility = View.GONE
-        binding.layoutOcrLoading.visibility = View.GONE
-        binding.tvWvNote.visibility = View.GONE
-        binding.btnApplyHints.visibility = View.GONE
-
+        weightChecks.clear()
+        weightChecks.add(EditableWeightCheck(label = defaultLabelFor(0)))
+        activeCheckIndex = 0
+        syncActiveCheckToUi(rebuildChips = true)
         recalculateAll()
     }
 

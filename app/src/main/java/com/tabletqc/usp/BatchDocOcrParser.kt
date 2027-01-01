@@ -92,22 +92,33 @@ object BatchDocOcrParser {
         "keep out", "storage", "schedule", "dosage:", "directions", "manufactured by"
     )
 
+    private val AVG_WT_REGEX = Regex(
+        """(?i)(?:\b(?:theoretical|target|std\.?|standard|label|nominal|avg\.?|average)\s*(?:tablet\s*|tab\.?\s*)?(?:avg\.?\s*|average\s*)?(?:wt\.?|weight)|\bwt\.?\s*/\s*tab\.?)\s*(?:\(\s*(mg|g|gm)\s*\))?\s*[:=\-]?\s*(\d+(?:\.\d{1,4})?)\s*(mg|g|gm)?"""
+    )
+    private val AVG_WT_HEADER_ONLY_REGEX = Regex(
+        """(?i)^(?:(?:theoretical|target|std\.?|standard|label|nominal)\s*)?(?:avg\.?|average)\s*(?:tablet\s*|tab\.?\s*)?(?:wt\.?|weight)\s*(?:\(\s*(?:mg|g|gm)\s*\))?\s*[:=\-]?$"""
+    )
+
     fun recognizeFromUri(
         context: Context,
         uri: Uri,
-        onSuccess: (BatchDocParseResult) -> Unit,
+        onBitmapReady: (Bitmap?) -> Unit = {},
+        onSuccess: (BatchDocParseResult, Bitmap?) -> Unit,
         onError: (Throwable) -> Unit
     ) {
-        val bitmap = runCatching { ImageUtils.decodeOrientedBitmap(context, uri, maxDimension = 2048) }
-            .getOrElse {
-                onError(it)
-                return
-            }
-        if (bitmap == null) {
-            onError(IllegalStateException("Could not decode the selected image."))
-            return
-        }
-        recognizeFromBitmap(bitmap, onSuccess, onError)
+        OcrEngine.decodeAndRecognize(
+            context = context,
+            uri = uri,
+            scoreResult = { text ->
+                val res = parseVisionText(text)
+                res.detectedCount * 3 + if (res.rawText.isNotBlank()) 1 else 0
+            },
+            onBitmapReady = onBitmapReady,
+            onSuccess = { visionText, bmp ->
+                onSuccess(parseVisionText(visionText), bmp)
+            },
+            onError = onError
+        )
     }
 
     fun recognizeFromBitmap(
@@ -115,18 +126,17 @@ object BatchDocOcrParser {
         onSuccess: (BatchDocParseResult) -> Unit,
         onError: (Throwable) -> Unit
     ) {
-        val image = InputImage.fromBitmap(bitmap, 0)
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        recognizer.process(image)
-            .addOnSuccessListener { visionText ->
+        OcrEngine.runMultiPassOnBitmap(
+            bitmap = bitmap,
+            scoreResult = { text ->
+                val res = parseVisionText(text)
+                res.detectedCount * 3 + if (res.rawText.isNotBlank()) 1 else 0
+            },
+            onSuccess = { visionText ->
                 onSuccess(parseVisionText(visionText))
-            }
-            .addOnFailureListener { e ->
-                onError(e)
-            }
-            .addOnCompleteListener {
-                runCatching { recognizer.close() }
-            }
+            },
+            onError = onError
+        )
     }
 
     private fun parseVisionText(visionText: Text): BatchDocParseResult {
@@ -169,6 +179,7 @@ object BatchDocOcrParser {
             batchSize = firstPass.batchSize ?: secondPass.batchSize,
             mfgDate = firstPass.mfgDate ?: secondPass.mfgDate,
             expDate = firstPass.expDate ?: secondPass.expDate,
+            targetAvgWeightMg = firstPass.targetAvgWeightMg ?: secondPass.targetAvgWeightMg,
             friabilityW1 = firstPass.friabilityW1 ?: secondPass.friabilityW1,
             friabilityW2 = firstPass.friabilityW2 ?: secondPass.friabilityW2,
             dt = firstPass.dt ?: secondPass.dt,
@@ -190,6 +201,7 @@ object BatchDocOcrParser {
         if (!h.batchSize.isNullOrBlank()) c++
         if (!h.mfgDate.isNullOrBlank()) c++
         if (!h.expDate.isNullOrBlank()) c++
+        if (h.targetAvgWeightMg != null) c++
         return c
     }
 
@@ -298,6 +310,33 @@ object BatchDocOcrParser {
             }
         }
 
+        // --- Target / Label Avg. Weight (from BMR / Label) ---
+        var targetAvgWeightMg: Double? = null
+        for (i in cleanedLines.indices) {
+            if (targetAvgWeightMg != null) break
+            val line = cleanedLines[i]
+            val nextLine = cleanedLines.getOrNull(i + 1)
+            if (AVG_WT_HEADER_ONLY_REGEX.matches(line) && nextLine != null) {
+                Regex("""(\d+(?:\.\d{1,4})?)\s*(mg|g|gm)?""", RegexOption.IGNORE_CASE).find(nextLine)?.let { nm ->
+                    val rawVal = nm.groupValues[1].toDoubleOrNull()
+                    val unit = (nm.groupValues[2].ifBlank { Regex("""\((mg|g|gm)\)""", RegexOption.IGNORE_CASE).find(line)?.groupValues?.get(1).orEmpty() }).lowercase()
+                    if (rawVal != null && rawVal > 0.0) {
+                        targetAvgWeightMg = normalizeAvgWeightToMg(rawVal, unit)
+                    }
+                }
+            } else {
+                AVG_WT_REGEX.find(line)?.let { m ->
+                    val headerUnit = m.groupValues[1].lowercase()
+                    val rawVal = m.groupValues[2].toDoubleOrNull()
+                    val trailingUnit = m.groupValues[3].lowercase()
+                    val unit = trailingUnit.ifBlank { headerUnit }
+                    if (rawVal != null && rawVal > 0.0) {
+                        targetAvgWeightMg = normalizeAvgWeightToMg(rawVal, unit)
+                    }
+                }
+            }
+        }
+
         // Optional extra parameters if present on an Indent/BMR sheet
         val dt = extractSimpleParam(cleanedLines, Regex("""(?i)\b(?:dt|disintegration(?:\s*time)?)\s*[:=\-]\s*([0-9:.]+)"""))
         val hardness = extractSimpleParam(cleanedLines, Regex("""(?i)\bhardness\s*[:=\-]\s*(\d+(?:\.\d{1,3})?)"""))
@@ -317,12 +356,22 @@ object BatchDocOcrParser {
             batchSize = batchSize,
             mfgDate = mfgDate,
             expDate = expDate,
+            targetAvgWeightMg = targetAvgWeightMg,
             friabilityW1 = w1,
             friabilityW2 = w2,
             dt = dt,
             hardness = hardness,
             thickness = thickness
         )
+    }
+
+    private fun normalizeAvgWeightToMg(value: Double, unit: String): Double {
+        return when {
+            unit == "g" || unit == "gm" -> value * 1000.0
+            unit == "mg" -> value
+            value < 5.0 -> value * 1000.0
+            else -> value
+        }
     }
 
     private fun extractSimpleParam(lines: List<String>, regex: Regex): String? {
